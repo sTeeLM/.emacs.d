@@ -1,6 +1,10 @@
 ;; -*- lexical-binding: t; -*-
 ;; DMP播放器模块
 
+(defvar dmp-player-alist nil
+  "待播放的歌曲列表"
+  )
+
 (defun dmp-player-init ()
   "player初始化"
   nil
@@ -10,7 +14,7 @@
   "设置播放列表"
   (dmp-log-debug "set new playlist %s" list))
 
-(defun dmp-player-play (id)
+(defun dmp-player-play-oneshot (id)
   "播放特定乐曲"
   nil)
 

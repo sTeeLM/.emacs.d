@@ -56,7 +56,7 @@
 ;; 以媒体文件的绝对路径为key的alist
 ;; (("abs-file-path"  [xxx]) .. .. )
 ;; play-flag :  "" or "=>"
-;; mark : *|P|D|U 标记|待播放|待删除|更新中
+;; mark : *|P|D|U|B 标记|待播放|待删除|更新中|文件损坏
 ;; type  : 文件类型 MP3 WAV OGG
 ;; title : 歌曲标题
 ;; author: 歌曲作者
@@ -65,7 +65,6 @@
 ;; year  : 年代
 ;; genre : 类型
 ;; duration: 时长
-;; file_good: 文件损坏
 ;; info_good: 元数据有效
 (defvar dmp-table-entries-alist nil
   "界面元数据")
@@ -85,41 +84,11 @@
     )
   "配置")
 
-
-(define-derived-mode dmp-table-mode tabulated-list-mode "DMP Music Mode"
-  "DMP table interface major mode")
-
-(define-key dmp-table-mode-map  (kbd "SPC") 'dmp-table-play-pause)
-(define-key dmp-table-mode-map  "s"  'dmp-table-stop)
-(define-key dmp-table-mode-map  "t"  'dmp-table-toggle-loop-style)
-(define-key dmp-table-mode-map  "+"  'dmp-table-volume-up)
-(define-key dmp-table-mode-map  "-"  'dmp-table-volume-down)
-(define-key dmp-table-mode-map  ">"  'dmp-table-track-next)
-(define-key dmp-table-mode-map  "<"  'dmp-table-track-prev)
-(define-key dmp-table-mode-map  (kbd "RET") 'dmp-table-play-current)
-(define-key dmp-table-mode-map  "p"  'dmp-table-toggle-in-player)
-(define-key dmp-table-mode-map  "*"  'dmp-table-mark)
-(define-key dmp-table-mode-map  "u"  'dmp-table-unmark)
-(define-key dmp-table-mode-map  "U"  'dmp-table-unmark-all)
-(define-key dmp-table-mode-map  "md" 'dmp-table-mark-to-delete)
-(define-key dmp-table-mode-map  (kbd "C-u md") 'dmp-table-mark-remove-delete)
-(define-key dmp-table-mode-map  "d"  'dmp-table-mark-delete)
-(define-key dmp-table-mode-map  "x"  'dmp-table-excute-delete)
-(define-key dmp-table-mode-map  "mp" 'dmp-table-mark-to-add-player)
-(define-key dmp-table-mode-map  (kbd "C-u mp") 'dmp-table-mark-remove-player)
-(define-key dmp-table-mode-map  "g"  'dmp-table-refresh)
-(define-key dmp-table-mode-map  (kbd "C-x G") 'dmp-table-rebuild-all-info)
-(define-key dmp-table-mode-map  "G"  'dmp-table-rebuild-info)
-(define-key dmp-table-mode-map  "af"  'dmp-table-add-file)
-(define-key dmp-table-mode-map  "ad"  'dmp-table-add-directory)
-(define-key dmp-table-mode-map  (kbd "C-x S") 'dmp-table-save)
-
 (defun dmp-table-save ()
   "保存播放列表"
   (interactive)
   (with-mutex dmp-table-entries-mutex
-    (dmp-table-save-entries))
-  (dmp-save-config))
+    (dmp-table-save-entries)))
 
 (defun dmp-table-refresh()
   "刷新界面"
@@ -130,14 +99,14 @@
 (defun dmp-table-rebuild-all-info ()
   "重新更新一遍所有元数据"
   (interactive)
-  (dmp-info-start-batch nil t))
+  (dmp-info-start-batch t))
 
 (defun dmp-table-rebuild-info ()
   "重新更新所在条目元数据"
   (interactive)
   (let ((id (tabulated-list-get-id)))
     (when id
-      (dmp-info-start-oneshot id t))))
+      (dmp-info-start-oneshot id))))
 
 (defun dmp-table-add-file(file)
   "从单个文件添加歌曲"
@@ -171,7 +140,7 @@
   (interactive)
   (let ((id (tabulated-list-get-id)))
     (when id
-      (dmp-player-play id))))
+      (dmp-player-play-oneshot id))))
 
 
 (defun dmp-table-toggle-loop-style ()
@@ -368,6 +337,14 @@
       (setf (aref mark 0) ?\s)
       (setf (aref mark 1) ?\s))))
 
+(defun dmp-table-set-entry-B-mark (entry)
+  "设置某一个条目的 B mark"
+  (setf (aref (aref (cadr entry) 1 ) 4) ?B ))
+
+(defun dmp-table-entry-filter-*-mark (entry)
+  "如果某个条目有* mark 返回，否则返回nil"
+  (when (equal (aref (aref (cadr entry) 1 ) 0) ?*) entry))
+
 (defun dmp-table-entry-filter-P-mark (entry)
   "如果某个条目有P mark 返回，否则返回nil"
   (when (equal (aref (aref (cadr entry) 1 ) 1) ?P) entry))
@@ -376,9 +353,14 @@
   "如果某个条目有D mark 返回，否则返回nil"
    (when (equal (aref (aref (cadr entry) 1 ) 2) ?D) entry))
 
-(defun dmp-table-entry-filter-uD-mark (entry)
-  "如果某个条目没有D mark 返回，否则返回nil"
-   (unless (equal (aref (aref (cadr entry) 1 ) 2) ?D) entry))
+(defun dmp-table-entry-filter-U-mark (entry)
+  "如果某个条目有U mark 返回，否则返回nil"
+  (when (equal (aref (aref (cadr entry) 1 ) 3) ?U) entry))
+
+(defun dmp-table-entry-filter-B-mark (entry)
+  "如果某个条目有B mark 返回，否则返回nil"
+  (when (equal (aref (aref (cadr entry) 1 ) 4) ?B) entry))
+
 ;;;;;;;;;;;;;;;
 
 (defun dmp-table-reload()
@@ -396,9 +378,13 @@
   (let* ((id (car entry))
         (data (cdr entry))
         (play-flag "  ")
-        (mark (format " %s  " (if (aref data 0) "P" " ")))
+        (in-player (aref data 0))
         (info-good (aref data 1))
         (file-good (aref data 2))
+        (mark
+         (if file-good
+             (format " %s   " (if in-player "P" " "))
+           (copy-sequence "    B")))
         (type (if info-good (aref data 3) "???"))
         (title (aref data 4))
         (author (if info-good (aref data 5) "???"))
@@ -407,7 +393,7 @@
         (year (if info-good (aref data 8) "???"))
         (genre (if info-good (aref data 9) "???"))
         (duration (if info-good (aref data 10) "???")))
-    (list id (vector play-flag mark type title author album track year genre duration file-good info-good))))
+    (list id (vector play-flag mark type title author album track year genre duration info-good))))
 
 (defun dmp-table-trans-table-entry-to-disk (entry)
   "转换内存元数据到硬盘元数据"
@@ -415,8 +401,8 @@
          (data (cadr entry))
          (mark (aref data 1))
          (P (equal (aref mark 1) ?P))
-         (I (aref data 11))
-         (G (aref data 10))
+         (I (aref data 10))
+         (G (equal (aref mark 4) ?\s))
          (type (if I (aref data 2) nil))
          (title (aref data 3))
          (author (if I (aref data 4) nil))
@@ -455,7 +441,7 @@
       (setq dmp-table-entries-alist
             (append (list (list file (vector
                                     "   "    ;play-flag
-                                    "    "   ;mark
+                                    (copy-sequence "     ")  ;mark
                                     "???"    ;type
                                     (file-name-nondirectory file)    ;title
                                     "???"    ;author
@@ -464,11 +450,10 @@
                                     "???"    ;year
                                     "???"    ;genre
                                     "???"    ;duration
-                                    nil      ;file_good
                                     nil      ;info_good
                                     )))
                     dmp-table-entries-alist))
-    (dmp-log-warn "file %s" already exist file)))
+    (dmp-log-warn "file %s already exist" file)))
 
 (defun dmp-table-match-file-extensions (ext-list)
   "根据 EXT-LIST 生成匹配多个扩展名的正则表达式。"
@@ -498,30 +483,37 @@
   (dolist (key delete-list)
     (setq dmp-table-entries-alist (assoc-delete-all key dmp-table-entries-alist))))
 
-(defun dmp-table-open-buffer ()
-  "打开DMP的主界面"
-  (interactive)
-  (dmp-log-debug "dmp-open-buffer called")
-  (let* ((buffer-name dmp-buffer-name)
-         (buffer (get-buffer buffer-name)))
-    (unless buffer
-      (setq buffer (generate-new-buffer buffer-name))
-      (with-current-buffer buffer
-        (let ((player-list))
-          (dmp-load-config)
-          (dmp-table-mode)
-          (dmp-table-init)
-          (dmp-info-init)
-          (dmp-player-init)
-          (dmp-table-reload)
-          (dmp-info-start-batch)
-          (with-mutex dmp-table-entries-mutex
-            (setq player-list (seq-filter 'dmp-table-entry-filter-P-mark dmp-table-entries-alist)))
-          (dmp-player-set-playlist (mapcar 'car player-list)))))
-    (pop-to-buffer buffer)))
+
+(defun dmp-set-face (entry face-to-set)
+  "将条目设置特定的face"
+  (let* ((id (car entry))
+         (data (cadr entry))
+         (play-flag (propertize (aref data 0) 'face face-to-set))
+         (mark (propertize (aref data 1) 'face face-to-set))
+         (type (propertize (aref data 2) 'face face-to-set))
+         (title (propertize (aref data 3) 'face face-to-set))
+         (author (propertize (aref data 4) 'face face-to-set))
+         (album (propertize (aref data 5) 'face face-to-set))
+         (track (propertize (aref data 6) 'face face-to-set))
+         (year (propertize (aref data 7) 'face face-to-set))
+         (genre (propertize (aref data 8) 'face face-to-set))
+         (duration  (propertize (aref data 9) 'face face-to-set)))
+    (list id (vector play-flag mark type title author album track year genre duration))))
+
 
 (defun dmp-table-generate-entries ()
-  dmp-table-entries-alist)
+  "生成主界面的条目，根据mark标色"
+  (let ((ret-alist nil))
+    (dolist (entry dmp-table-entries-alist)
+      (setq ret-alist (append ret-alist (list
+                        (cond
+                         ((dmp-table-entry-filter-B-mark entry) (dmp-set-face entry 'dmp-B-face))
+                         ((dmp-table-entry-filter-*-mark entry) (dmp-set-face entry 'dmp-*-face))
+                         ((dmp-table-entry-filter-P-mark entry) (dmp-set-face entry 'dmp-P-face))
+                         ((dmp-table-entry-filter-D-mark entry) (dmp-set-face entry 'dmp-D-face))
+                         ((dmp-table-entry-filter-U-mark entry) (dmp-set-face entry 'dmp-U-face))
+                         (t  (dmp-set-face entry 'dmp-normal-face)))))))
+    ret-alist))
 
 (defun dmp-table-recreate-table ()
   "DMP界面定义"
@@ -529,8 +521,8 @@
 	    (vector
          ;; 播放中=>
          '("P" 4 nil)
-         ;; 标志 */P/D/U
-         '("F" 4 nil)
+         ;; 标志 */P/D/U|B
+         '("F" 5 nil)
          ;; 类型：MP3/OGG/WAV
          '("TYPE" 4 t :pad-right 0)
          ;; Title
@@ -571,5 +563,68 @@
         (dmp-lisp-save dmp-config-filename dmp-config-alist t t)
         (message "Config file %s saved!" dmp-config-filename))
     (dmp-log-error "dmp-save-config failed %s" (error-message-string err))))
+
+(defun dmp-table-open-buffer ()
+  "打开DMP的主界面"
+  (interactive)
+  (dmp-log-debug "dmp-open-buffer called")
+  (let* ((buffer-name dmp-buffer-name)
+         (buffer (get-buffer buffer-name)))
+    (unless buffer
+      (setq buffer (generate-new-buffer buffer-name))
+      (with-current-buffer buffer
+        (let ((player-list))
+          (dmp-table-mode)
+          (dmp-info-start-batch)
+          (with-mutex dmp-table-entries-mutex
+            (setq player-list (seq-filter 'dmp-table-entry-filter-P-mark dmp-table-entries-alist)))
+          (dmp-player-set-playlist (mapcar 'car player-list)))))
+    (pop-to-buffer buffer)))
+
+
+(defun dmp-table-clean ()
+  "清理函数"
+  (dmp-table-save)
+  (dmp-save-config)
+  (dmp-player-stop)
+  (dmp-info-cancel-all)
+  (setq dmp-table-entries-mutex nil)
+  (setq dmp-table-entries-alist nil))
+
+(define-derived-mode dmp-table-mode tabulated-list-mode "DMP Music Mode"
+  "DMP table interface major mode"
+
+  (define-key dmp-table-mode-map  (kbd "SPC") 'dmp-table-play-pause)
+  (define-key dmp-table-mode-map  "s"  'dmp-table-stop)
+  (define-key dmp-table-mode-map  "t"  'dmp-table-toggle-loop-style)
+  (define-key dmp-table-mode-map  "+"  'dmp-table-volume-up)
+  (define-key dmp-table-mode-map  "-"  'dmp-table-volume-down)
+  (define-key dmp-table-mode-map  ">"  'dmp-table-track-next)
+  (define-key dmp-table-mode-map  "<"  'dmp-table-track-prev)
+  (define-key dmp-table-mode-map  (kbd "RET") 'dmp-table-play-current)
+  (define-key dmp-table-mode-map  "p"  'dmp-table-toggle-in-player)
+  (define-key dmp-table-mode-map  "*"  'dmp-table-mark)
+  (define-key dmp-table-mode-map  "u"  'dmp-table-unmark)
+  (define-key dmp-table-mode-map  "U"  'dmp-table-unmark-all)
+  (define-key dmp-table-mode-map  "md" 'dmp-table-mark-to-delete)
+  (define-key dmp-table-mode-map  (kbd "C-u md") 'dmp-table-mark-remove-delete)
+  (define-key dmp-table-mode-map  "d"  'dmp-table-mark-delete)
+  (define-key dmp-table-mode-map  "x"  'dmp-table-excute-delete)
+  (define-key dmp-table-mode-map  "mp" 'dmp-table-mark-to-add-player)
+  (define-key dmp-table-mode-map  (kbd "C-u mp") 'dmp-table-mark-remove-player)
+  (define-key dmp-table-mode-map  "g"  'dmp-table-refresh)
+  (define-key dmp-table-mode-map  (kbd "C-x G") 'dmp-table-rebuild-all-info)
+  (define-key dmp-table-mode-map  "G"  'dmp-table-rebuild-info)
+  (define-key dmp-table-mode-map  "af"  'dmp-table-add-file)
+  (define-key dmp-table-mode-map  "ad"  'dmp-table-add-directory)
+  (define-key dmp-table-mode-map  (kbd "C-x S") 'dmp-table-save)
+  (setq  dmp-table-entries-alist nil)
+  (dmp-load-config)
+  (dmp-table-init)
+  (dmp-info-init)
+  (dmp-player-init)
+  (dmp-table-reload)
+  (add-hook 'kill-buffer-hook #'dmp-table-clean nil t))
+
 
 (provide 'dmp)

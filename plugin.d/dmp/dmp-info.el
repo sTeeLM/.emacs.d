@@ -9,12 +9,12 @@
   "杀死所有更新info的进程"
   nil)
 
-(defun dmp-info-start-batch(&optional id force)
-  "启动批量更新"
+(defun dmp-info-start-batch(&optional force)
+  "启动批量更新，如果force为true 的时候，对于元数据有效的条目，跳过"
   nil)
 
-(defun dmp-info-start-oneshot (id &optional force)
-  "启动单次更新"
+(defun dmp-info-start-oneshot (id)
+  "启动单次更新，总是强制更新"
   nil)
 
 (provide 'dmp-info)
