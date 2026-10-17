@@ -10,6 +10,11 @@
   nil
   )
 
+(defun dmp-player-cleanup ()
+  "player清除"
+  nil
+  )
+
 (defun dmp-player-set-playlist (list)
   "设置播放列表"
   (dmp-log-debug "set new playlist %s" list))

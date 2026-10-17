@@ -28,6 +28,10 @@
   '((t (:inherit normal :foreground "blue")))
   "U 条目使用的face")
 
+(defface dmp-u-face
+  '((t (:inherit normal :foreground "blue")))
+  "u 条目使用的face")
+
 (defface dmp-D-face
   '((t (:inherit normal :foreground "red")))
   "D 条目使用的face")
@@ -326,15 +330,40 @@
     (dmp-table-set-entry-P-mark entry))
   (car entry))
 
-(defun dmp-table-set-entry-U-mark (entry)
-  "设置某一个条目的 U mark"
-  (setf (aref (aref (cadr entry) 1 ) 3) ?U )
-  (car entry))
+(defun dmp-table-set-entry-u-mark (entry)
+  "设置某一个条目的 u mark, 无论元数据是否有效"
+  (let ((mark (aref (cadr entry) 1 )))
+    (when (equal (aref mark 3) ?\s)
+      (setf (aref mark 3) ?u )
+      (car entry))))
+
+(defun dmp-table-clear-entry-u-mark (entry)
+  "清除某一个条目的 u mark"
+  (let ((mark (aref (cadr entry) 1 )))
+    (when (equal (aref mark 3) ?u)
+      (setf (aref mark 3) ?\s )
+      (car entry))))
+
+(defun dmp-table-set-entry-u-mark-if-not-valid (entry)
+  "设置某一个条目的 u mark, 如果元数据无效"
+  (let ((mark (aref (cadr entry) 1 )) (info-good (aref (cadr entry) 10)))
+    (when (and (equal (aref mark 3) ?\s) (not info-good))
+      (setf (aref mark 3) ?u )
+      (car entry))))
+
+(defun dmp-table-trans-entry-u-U-mark (entry)
+  "将某个条目的u=>U"
+  (let ((mark (aref (cadr entry) 1 )))
+    (when (equal (aref mark 3) ?u)
+      (setf (aref mark 3) ?U)
+      (car entry))))
 
 (defun dmp-table-clear-entry-U-mark (entry)
-  "清除某一个条目的 U mark"
-  (setf (aref (aref (cadr entry) 1 ) 3) ?\s)
-  (car entry))
+  "清除某一个条目的 u mark"
+  (let ((mark (aref (cadr entry) 1 )))
+    (when (equal (aref mark 3) ?U)
+      (setf (aref mark 3) ?\s )
+      (car entry))))
 
 (defun dmp-table-trans-entry-*-D-mark (entry)
   "将某个条目的*=>D"
@@ -370,8 +399,17 @@
 
 (defun dmp-table-set-entry-B-mark (entry)
   "设置某一个条目的 B mark"
-  (setf (aref (aref (cadr entry) 1 ) 4) ?B )
-  (car entry))
+  (let ((mark (aref (cadr entry) 1 )))
+    (when (equal (aref mark 4) ?\s)
+      (setf (aref mark 4) ?B)
+      (car entry))))
+
+(defun dmp-table-clear-entry-B-mark (entry)
+  "清除某一个条目的 B mark"
+  (let ((mark (aref (cadr entry) 1 )))
+    (when (equal (aref mark 4) ?\B)
+      (setf (aref mark 4) ?\s)
+      (car entry))))
 
 (defun dmp-table-entry-filter-*-mark (entry)
   "如果某个条目有* mark 返回，否则返回nil"
@@ -388,6 +426,11 @@
 (defun dmp-table-entry-filter-U-mark (entry)
   "如果某个条目有U mark 返回，否则返回nil"
   (when (equal (aref (aref (cadr entry) 1 ) 3) ?U) entry))
+
+(defun dmp-table-entry-filter-u-mark (entry)
+  "如果某个条目有u mark 返回，否则返回nil"
+  (when (equal (aref (aref (cadr entry) 1 ) 3) ?u) entry))
+
 
 (defun dmp-table-entry-filter-B-mark (entry)
   "如果某个条目有B mark 返回，否则返回nil"
@@ -572,6 +615,7 @@
                          ((dmp-table-entry-filter-P-mark entry) (dmp-set-face entry 'dmp-P-face))
                          ((dmp-table-entry-filter-D-mark entry) (dmp-set-face entry 'dmp-D-face))
                          ((dmp-table-entry-filter-U-mark entry) (dmp-set-face entry 'dmp-U-face))
+                         ((dmp-table-entry-filter-u-mark entry) (dmp-set-face entry 'dmp-u-face)) 
                          (t  (dmp-set-face entry 'dmp-normal-face)))))))
     ret-alist))
 
@@ -643,8 +687,8 @@
   "清理函数"
   (dmp-table-save)
   (dmp-save-config)
-  (dmp-player-stop)
-  (dmp-info-cancel-all)
+  (dmp-player-cleanup)
+  (dmp-info-cancel-cleanup)
   (setq dmp-table-entries-mutex nil)
   (setq dmp-table-entries-alist nil)
   (setq dmp-vtable-instance nil))

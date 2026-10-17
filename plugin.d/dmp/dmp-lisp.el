@@ -4,6 +4,17 @@
 (defvar dmp-lisp-max-length 20000000
   "默认元数据最大长度")
 
+(defun dmp-process-get (proc key)
+  "设置进程属性值"
+  (let ((r-key (concat "dmp-p-" key)))
+    (process-get proc (intern r-key))))
+
+(defun dmp-process-set (proc key val)
+  "获得进程属性值"
+  (let ((r-key (concat "dmp-p-" key)))
+    (process-put proc (intern r-key) val)))
+
+
 (defmacro dmp-frwlet (read write &rest body)
   ;; (declare (indent 2))
   `(let ((coding-system-for-read  ,read)
