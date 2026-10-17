@@ -192,8 +192,8 @@
   (let ((id (car (vtable-current-object))))
     (when id
       (with-mutex dmp-table-entries-mutex
-        (dmp-table-set-entry-*-mark (assoc id dmp-table-entries-alist 'string=))
-        (dmp-table-update-objects (list id))
+        (when (dmp-table-set-entry-*-mark (assoc id dmp-table-entries-alist 'string=))
+          (dmp-table-update-objects (list id)))
         (next-line)))))
 
 (defun dmp-table-unmark ()
@@ -202,9 +202,9 @@
   (let ((id (car (vtable-current-object))))
     (when id
       (with-mutex dmp-table-entries-mutex
-        (dmp-table-clear-entry-*-mark (assoc id dmp-table-entries-alist 'string=))
-        (dmp-table-clear-entry-D-mark (assoc id dmp-table-entries-alist 'string=))
-        (dmp-table-update-objects (list id))
+        (when (or (dmp-table-clear-entry-*-mark (assoc id dmp-table-entries-alist 'string=))
+                  (dmp-table-clear-entry-D-mark (assoc id dmp-table-entries-alist 'string=)))
+          (dmp-table-update-objects (list id)))
         (next-line)))))
 
 (defun dmp-table-unmark-all ()
@@ -212,17 +212,17 @@
   (interactive)
   (with-mutex dmp-table-entries-mutex
     (let ((update-list))
-    (setq update-list (mapcar 'dmp-table-clear-entry-*-mark dmp-table-entries-alist))
-    (setq update-list
-          (append update-list (mapcar 'dmp-table-clear-entry-D-mark dmp-table-entries-alist))))
-    (dmp-table-update-objects update-list)))
+      (setq update-list (seq-keep 'dmp-table-clear-entry-*-mark dmp-table-entries-alist))
+      (setq update-list
+            (append update-list (seq-keep 'dmp-table-clear-entry-D-mark dmp-table-entries-alist)))
+      (dmp-table-update-objects update-list))))
 
 (defun dmp-table-mark-to-delete ()
   "* => D"
   (interactive)
   (with-mutex dmp-table-entries-mutex
     (let ((update-list))
-      (setq update-list (mapcar 'dmp-table-trans-entry-*-D-mark dmp-table-entries-alist))
+      (setq update-list (seq-keep 'dmp-table-trans-entry-*-D-mark dmp-table-entries-alist))
       (dmp-table-update-objects udpate-list))))
 
 
@@ -231,7 +231,7 @@
   (interactive)
   (with-mutex dmp-table-entries-mutex
     (let ((update-list))
-    (setq update-list (mapcar 'dmp-table-trans-entry-*-uD-mark dmp-table-entries-alist))
+    (setq update-list (seq-keep 'dmp-table-trans-entry-*-uD-mark dmp-table-entries-alist))
     (dmp-table-update-objects update-list))))
 
 (defun dmp-table-mark-delete()
@@ -240,8 +240,8 @@
   (let ((id (car (vtable-current-object))))
     (when id
       (with-mutex dmp-table-entries-mutex
-        (dmp-table-set-entry-D-mark (assoc id dmp-table-entries-alist 'string=))
-        (dmp-table-update-objects (list id))
+        (when (dmp-table-set-entry-D-mark (assoc id dmp-table-entries-alist 'string=))
+          (dmp-table-update-objects (list id)))
         (next-line)))))
 
 (defun dmp-table-mark-to-add-player ()
@@ -249,7 +249,7 @@
   (interactive)
   (let ((player-list) (update-list))
     (with-mutex dmp-table-entries-mutex
-      (setq update-list (mapcar 'dmp-table-trans-entry-*-P-mark dmp-table-entries-alist))
+      (setq update-list (seq-keep 'dmp-table-trans-entry-*-P-mark dmp-table-entries-alist))
       (setq player-list (seq-filter 'dmp-table-entry-filter-P-mark dmp-table-entries-alist))
       (dmp-table-update-objects update-list))
     (dmp-player-set-playlist (mapcar 'car player-list))))
@@ -260,7 +260,7 @@
   (interactive)
   (let ((player-list) (update-list))
     (with-mutex dmp-table-entries-mutex
-      (setq update-list (mapcar 'dmp-table-trans-entry-*-uP-mark dmp-table-entries-alist))
+      (setq update-list (seq-keep 'dmp-table-trans-entry-*-uP-mark dmp-table-entries-alist))
       (setq player-list (seq-filter 'dmp-table-entry-filter-P-mark dmp-table-entries-alist))
       (dmp-table-update-objects update-list))
     (dmp-player-set-playlist (mapcar 'car player-list))))
@@ -283,23 +283,31 @@
 ;;;;;; mark: *|P|D|U
 (defun dmp-table-set-entry-*-mark (entry)
   "设置某一个条目的 * mark"
-  (setf (aref (aref (cadr entry) 1 ) 0) ?* )
-  (car entry))
+  (let ((mark (aref (cadr entry) 1 )))
+    (when (equal (aref mark 0) ?\s)
+      (setf (aref mark 0) ?* )
+      (car entry))))
 
 (defun dmp-table-clear-entry-*-mark (entry)
   "清除某一个条目的 * mark"
-  (setf (aref (aref (cadr entry) 1 ) 0) ?\s )
-  (car entry))
+  (let ((mark (aref (cadr entry) 1 )))
+    (when (equal (aref mark 0) ?*)
+      (setf (aref mark 0) ?\s )
+      (car entry))))
 
 (defun dmp-table-set-entry-D-mark (entry)
   "设置某一个条目的 D mark"
-  (setf (aref (aref (cadr entry) 1 ) 2) ?D )
-  (car entry))
+  (let ((mark (aref (cadr entry) 1 )))
+    (when (equal (aref mark 2) ?\s)
+      (setf (aref mark 2) ?D )
+      (car entry))))
 
 (defun dmp-table-clear-entry-D-mark (entry)
   "清除某一个条目的 D mark"
-  (setf (aref (aref (cadr entry) 1 ) 2) ?\s )
-  (car entry))
+  (let ((mark (aref (cadr entry) 1 )))
+    (when (equal (aref mark 2) ?D)
+      (setf (aref mark 2) ?\s )
+      (car entry))))
 
 (defun dmp-table-set-entry-P-mark (entry)
   "设置某一个条目的 P mark"
@@ -540,12 +548,14 @@
 
 (defun dmp-table-update-objects (ids)
   "根据id更新表格objects, 此时(vtable-objects)中有而 dmp-table-entries-alist有"
-  (let ((new-objects (dmp-table-generate-objects ids))
-        (old-object) (new-object))
-    (dolist (id ids)
-      (setq old-object (assoc id (vtable-objects  dmp-vtable-instance) 'string=))
-      (setq new-object (assoc id new-objects 'string=))
-      (vtable-update-object dmp-vtable-instance new-object old-object))))
+  (dmp-log-debug "dmp-table-update-objects %s" ids)
+  (when ids
+    (let ((new-objects (dmp-table-generate-objects ids))
+          (old-object) (new-object))
+      (dolist (id ids)
+        (setq old-object (assoc id (vtable-objects  dmp-vtable-instance) 'string=))
+        (setq new-object (assoc id new-objects 'string=))
+        (vtable-update-object dmp-vtable-instance new-object old-object)))))
 
 (defun dmp-table-generate-objects (&optional ids)
   "生成主界面的objects，根据mark标色"
@@ -585,7 +595,6 @@
 
          
          :getter (lambda (object index &rest _ignored)
-                   (dmp-log-debug "get: object is %s" object)
                    (aref (cadr object) index))
          
          :separator-width 0
