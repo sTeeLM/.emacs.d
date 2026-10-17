@@ -3,6 +3,8 @@
 ;; 以一个m3u格式的文件为媒体库的
 ;; 及其简单的表格界面的音乐播放器
 
+(require 'vtable)
+
 (require 'dmp-lisp)
 (require 'dmp-msg)
 (require 'dmp-player)
@@ -70,7 +72,10 @@
   "界面元数据")
 
 (defvar dmp-table-entries-mutex nil
-  "保护界面元数据的锁")
+  "保护界面元数据的锁：dmp-table-entries-alist")
+
+(defvar dmp-vtable-instance nil
+  "vtable 表格")
 
 (defvar dmp-playlist-filename "~/Downloads/playlist.el"
   "播放列表的位置")
@@ -80,7 +85,7 @@
 
 (defvar dmp-config-alist
   '(
-    (tabulated-list-sort-key . ("TITLE" . t))
+    (table-list-sort-key . ((2 . ascend) (3 . ascent)))
     )
   "配置")
 
@@ -94,7 +99,7 @@
   "刷新界面"
   (interactive)
   (with-mutex dmp-table-entries-mutex
-    (tabulated-list-print t)))
+    (vtable-revert dmp-vtable-instance)))
 
 (defun dmp-table-rebuild-all-info ()
   "重新更新一遍所有元数据"
@@ -104,7 +109,7 @@
 (defun dmp-table-rebuild-info ()
   "重新更新所在条目元数据"
   (interactive)
-  (let ((id (tabulated-list-get-id)))
+  (let ((id (car (vtable-current-object))))
     (when id
       (dmp-info-start-oneshot id))))
 
@@ -112,8 +117,9 @@
   "从单个文件添加歌曲"
   (interactive "fselect media file: ")
   (with-mutex dmp-table-entries-mutex
-    (dmp-table-append-file file)
-    (tabulated-list-print t))
+    (let ((update-list))
+      (setq update-list (dmp-table-append-file file))
+      (dmp-table-add-objects update-list)))
   (dmp-info-start-batch))
 
 
@@ -121,8 +127,9 @@
   "从目录添加歌曲"
   (interactive "Dselect directory: ")
   (with-mutex dmp-table-entries-mutex
-    (dmp-table-append-directory directory)
-    (tabulated-list-print t))
+    (let ((update-list))
+      (setq update-list (dmp-table-append-directory directory))
+      (dmp-table-add-objects update-list)))
   (dmp-info-start-batch))
 
 (defun dmp-table-play-pause ()
@@ -138,7 +145,7 @@
 (defun dmp-play-current ()
   "播放当前选中歌曲，但是不加入歌单"
   (interactive)
-  (let ((id (tabulated-list-get-id)))
+  (let ((id (car (vtable-current-object))))
     (when id
       (dmp-player-play-oneshot id))))
 
@@ -172,86 +179,90 @@
   "toggle是否在player中 P => ' ' or ' ' => P"
   (interactive)
   (let ((player-list)
-        (id (tabulated-list-get-id)))
+        (id (car (vtable-current-object))))
     (with-mutex dmp-table-entries-mutex
       (dmp-table-toggle-entry-P-mark (assoc id dmp-table-entries-alist 'string=))
-      (tabulated-list-print t)
+      (dmp-table-update-objects (list id))
       (setq player-list (seq-filter 'dmp-table-entry-filter-P-mark dmp-table-entries-alist)))
     (dmp-player-set-playlist (mapcar 'car player-list))))
 
 (defun dmp-table-mark ()
   "设置标记 *"
   (interactive)
-  (let ((id (tabulated-list-get-id)))
+  (let ((id (car (vtable-current-object))))
     (when id
       (with-mutex dmp-table-entries-mutex
         (dmp-table-set-entry-*-mark (assoc id dmp-table-entries-alist 'string=))
-        (tabulated-list-print t)
+        (dmp-table-update-objects (list id))
         (next-line)))))
 
 (defun dmp-table-unmark ()
   "清除标记 * D"
   (interactive)
-  (let ((id (tabulated-list-get-id)))
+  (let ((id (car (vtable-current-object))))
     (when id
       (with-mutex dmp-table-entries-mutex
         (dmp-table-clear-entry-*-mark (assoc id dmp-table-entries-alist 'string=))
         (dmp-table-clear-entry-D-mark (assoc id dmp-table-entries-alist 'string=))
-        (tabulated-list-print t)
+        (dmp-table-update-objects (list id))
         (next-line)))))
 
 (defun dmp-table-unmark-all ()
   "清除所有标记 * D"
   (interactive)
   (with-mutex dmp-table-entries-mutex
-    (mapcar 'dmp-table-clear-entry-*-mark dmp-table-entries-alist)
-    (mapcar 'dmp-table-clear-entry-D-mark dmp-table-entries-alist)
-    (tabulated-list-print t)))
+    (let ((update-list))
+    (setq update-list (mapcar 'dmp-table-clear-entry-*-mark dmp-table-entries-alist))
+    (setq update-list
+          (append update-list (mapcar 'dmp-table-clear-entry-D-mark dmp-table-entries-alist))))
+    (dmp-table-update-objects update-list)))
 
 (defun dmp-table-mark-to-delete ()
   "* => D"
   (interactive)
   (with-mutex dmp-table-entries-mutex
-    (mapcar 'dmp-table-trans-entry-*-D-mark dmp-table-entries-alist)
-    (tabulated-list-print t)))
+    (let ((update-list))
+      (setq update-list (mapcar 'dmp-table-trans-entry-*-D-mark dmp-table-entries-alist))
+      (dmp-table-update-objects udpate-list))))
 
 
 (defun dmp-table-mark-remove-delete ()
   "* D => ' '"
   (interactive)
   (with-mutex dmp-table-entries-mutex
-    (mapcar 'dmp-table-trans-entry-*-uD-mark dmp-table-entries-alist)
-    (tabulated-list-print t)))
+    (let ((update-list))
+    (setq update-list (mapcar 'dmp-table-trans-entry-*-uD-mark dmp-table-entries-alist))
+    (dmp-table-update-objects update-list))))
 
 (defun dmp-table-mark-delete()
   "' ' => D"
   (interactive)
-  (let ((id (tabulated-list-get-id)))
+  (let ((id (car (vtable-current-object))))
     (when id
       (with-mutex dmp-table-entries-mutex
         (dmp-table-set-entry-D-mark (assoc id dmp-table-entries-alist 'string=))
-        (tabulated-list-print t)
+        (dmp-table-update-objects (list id))
         (next-line)))))
 
 (defun dmp-table-mark-to-add-player ()
   "* => P"
   (interactive)
-  (let ((player-list))
+  (let ((player-list) (update-list))
     (with-mutex dmp-table-entries-mutex
-      (mapcar 'dmp-table-trans-entry-*-P-mark dmp-table-entries-alist)
-      (tabulated-list-print t)
-      (setq player-list (seq-filter 'dmp-table-entry-filter-P-mark dmp-table-entries-alist)))
+      (setq update-list (mapcar 'dmp-table-trans-entry-*-P-mark dmp-table-entries-alist))
+      (setq player-list (seq-filter 'dmp-table-entry-filter-P-mark dmp-table-entries-alist))
+      (dmp-table-update-objects update-list))
     (dmp-player-set-playlist (mapcar 'car player-list))))
 
 
 (defun dmp-table-mark-remove-player ()
   "* P => ' '"
   (interactive)
-  (let ((player-list))
+  (let ((player-list) (update-list))
     (with-mutex dmp-table-entries-mutex
-      (mapcar 'dmp-table-trans-entry-*-uP-mark dmp-table-entries-alist)
-      (tabulated-list-print t)
-      (setq player-list (seq-filter 'dmp-table-entry-filter-P-mark dmp-table-entries-alist)))
+      (setq update-list (mapcar 'dmp-table-trans-entry-*-uP-mark dmp-table-entries-alist))
+      (setq player-list (seq-filter 'dmp-table-entry-filter-P-mark dmp-table-entries-alist))
+      (dmp-table-update-objects update-list))
     (dmp-player-set-playlist (mapcar 'car player-list))))
 
 (defun dmp-table-excute-delete ()
@@ -260,9 +271,8 @@
   (let ((delete-list))
     (with-mutex dmp-table-entries-mutex
       (setq delete-list (seq-filter 'dmp-table-entry-filter-D-mark dmp-table-entries-alist))
-      (dmp-table-remove-entries (mapcar 'car delete-list)))))
-
-(seq-filter 'dmp-table-entry-filter-D-mark dmp-table-entries-alist)
+      (dmp-table-remove-entries (mapcar 'car delete-list))
+      (dmp-table-remove-objects (mapcar 'car delete-list)))))
 
 ;;;;;;;;;;;;;私有函数
 
@@ -273,73 +283,87 @@
 ;;;;;; mark: *|P|D|U
 (defun dmp-table-set-entry-*-mark (entry)
   "设置某一个条目的 * mark"
-  (setf (aref (aref (cadr entry) 1 ) 0) ?* ))
+  (setf (aref (aref (cadr entry) 1 ) 0) ?* )
+  (car entry))
 
 (defun dmp-table-clear-entry-*-mark (entry)
   "清除某一个条目的 * mark"
-  (setf (aref (aref (cadr entry) 1 ) 0) ?\s ))
+  (setf (aref (aref (cadr entry) 1 ) 0) ?\s )
+  (car entry))
 
 (defun dmp-table-set-entry-D-mark (entry)
   "设置某一个条目的 D mark"
-  (setf (aref (aref (cadr entry) 1 ) 2) ?D ))
+  (setf (aref (aref (cadr entry) 1 ) 2) ?D )
+  (car entry))
 
 (defun dmp-table-clear-entry-D-mark (entry)
   "清除某一个条目的 D mark"
-  (setf (aref (aref (cadr entry) 1 ) 2) ?\s ))
+  (setf (aref (aref (cadr entry) 1 ) 2) ?\s )
+  (car entry))
 
 (defun dmp-table-set-entry-P-mark (entry)
   "设置某一个条目的 P mark"
-  (setf (aref (aref (cadr entry) 1 ) 1) ?P ))
+  (setf (aref (aref (cadr entry) 1 ) 1) ?P )
+  (car entry))
 
 (defun dmp-table-clear-entry-P-mark (entry)
   "清除某一个条目的 P mark"
-  (setf (aref (aref (cadr entry) 1 ) 1) ?\s ))
+  (setf (aref (aref (cadr entry) 1 ) 1) ?\s )
+  (car entry))
 
 (defun dmp-table-toggle-entry-P-mark (entry)
   "toggle 一个条目的 P mark"
   (if (dmp-table-entry-filter-P-mark entry)
       (dmp-table-clear-entry-P-mark entry)
-    (dmp-table-set-entry-P-mark entry)))
+    (dmp-table-set-entry-P-mark entry))
+  (car entry))
 
 (defun dmp-table-set-entry-U-mark (entry)
   "设置某一个条目的 U mark"
-  (setf (aref (aref (cadr entry) 1 ) 3) ?U ))
+  (setf (aref (aref (cadr entry) 1 ) 3) ?U )
+  (car entry))
 
 (defun dmp-table-clear-entry-U-mark (entry)
   "清除某一个条目的 U mark"
-  (setf (aref (aref (cadr entry) 1 ) 3) ?\s))
+  (setf (aref (aref (cadr entry) 1 ) 3) ?\s)
+  (car entry))
 
 (defun dmp-table-trans-entry-*-D-mark (entry)
   "将某个条目的*=>D"
   (let ((mark (aref (cadr entry) 1 )))
     (when (equal (aref mark 0) ?*)
       (setf (aref mark 0) ?\s)
-      (setf (aref mark 2) ?D))))
+      (setf (aref mark 2) ?D)
+      (car entry))))
   
 (defun dmp-table-trans-entry-*-uD-mark (entry)
   "将某个条目的*D=> "
   (let ((mark (aref (cadr entry) 1 )))
     (when (and (equal (aref mark 0) ?*) (equal (aref mark 2) ?D))
       (setf (aref mark 0) ?\s)
-      (setf (aref mark 2) ?\s))))
+      (setf (aref mark 2) ?\s)
+      (car entry))))
 
 (defun dmp-table-trans-entry-*-P-mark (entry)
   "将某个条目的*=>P"
   (let ((mark (aref (cadr entry) 1 )))
     (when (equal (aref mark 0) ?*)
       (setf (aref mark 0) ?\s)
-      (setf (aref mark 1) ?P))))
+      (setf (aref mark 1) ?P)
+      (car entry))))
 
 (defun dmp-table-trans-entry-*-uP-mark (entry)
   "将某个条目的*P=> "
   (let ((mark (aref (cadr entry) 1 )))
     (when (and (equal (aref mark 0) ?*) (equal (aref mark 1) ?P))
       (setf (aref mark 0) ?\s)
-      (setf (aref mark 1) ?\s))))
+      (setf (aref mark 1) ?\s)
+      (car entry))))
 
 (defun dmp-table-set-entry-B-mark (entry)
   "设置某一个条目的 B mark"
-  (setf (aref (aref (cadr entry) 1 ) 4) ?B ))
+  (setf (aref (aref (cadr entry) 1 ) 4) ?B )
+  (car entry))
 
 (defun dmp-table-entry-filter-*-mark (entry)
   "如果某个条目有* mark 返回，否则返回nil"
@@ -368,9 +392,9 @@
   (dmp-player-stop)
   (dmp-info-cancel-all)
   (with-mutex dmp-table-entries-mutex
-    (dmp-table-recreate-table)
     (dmp-table-load-entries)
-    (tabulated-list-print t)))
+    (dmp-table-recreate-table)
+    (vtable-revert dmp-vtable-instance)))
 
 
 (defun dmp-table-trans-table-entry-from-disk (entry)
@@ -412,7 +436,6 @@
          (genre (if I (aref data 8)))
          (duration (if I (aref data 9) nil)))
     (cons id (vector P I G type title author album track year genre duration))))
-
   
 (defun dmp-table-save-entries()
   "保存元数据到硬盘"
@@ -500,11 +523,38 @@
          (duration  (propertize (aref data 9) 'face face-to-set)))
     (list id (vector play-flag mark type title author album track year genre duration))))
 
+(defun dmp-table-add-objects (ids)
+  "根据ids添加表格objects, 此时(vtable-objects)中没有而 dmp-table-entries-alist有"
+  (let ((new-objects (dmp-table-generate-objects ids)))
+    (dolist (object new-objects)
+      (vtable-insert-object new-object))))
 
-(defun dmp-table-generate-entries ()
-  "生成主界面的条目，根据mark标色"
-  (let ((ret-alist nil))
-    (dolist (entry dmp-table-entries-alist)
+
+(defun dmp-table-remove-objects (ids)
+  "根据ids删除表格objects, 此时(vtable-objects)中有而 dmp-table-entries-alist没有"
+  (let ((old-object))
+    (dolist (id ids)
+      (setq old-object (assoc id (vtable-objects dmp-vtable-instance) 'string=))
+      (vtable-remove-object old-object))))
+
+
+(defun dmp-table-update-objects (ids)
+  "根据id更新表格objects, 此时(vtable-objects)中有而 dmp-table-entries-alist有"
+  (let ((new-objects (dmp-table-generate-objects ids))
+        (old-object) (new-object))
+    (dolist (id ids)
+      (setq old-object (assoc id (vtable-objects  dmp-vtable-instance) 'string=))
+      (setq new-object (assoc id new-objects 'string=))
+      (vtable-update-object dmp-vtable-instance new-object old-object))))
+
+(defun dmp-table-generate-objects (&optional ids)
+  "生成主界面的objects，根据mark标色"
+  (let ((ret-alist nil) (do-list))
+    (setq do-list (if ids
+                      (seq-filter (lambda (entry) (member (car entry) ids))
+                                    dmp-table-entries-alist)
+                    dmp-table-entries-alist))
+    (dolist (entry do-list)
       (setq ret-alist (append ret-alist (list
                         (cond
                          ((dmp-table-entry-filter-B-mark entry) (dmp-set-face entry 'dmp-B-face))
@@ -517,34 +567,31 @@
 
 (defun dmp-table-recreate-table ()
   "DMP界面定义"
-  (setq tabulated-list-format
-	    (vector
-         ;; 播放中=>
-         '("P" 4 nil)
-         ;; 标志 */P/D/U|B
-         '("F" 5 nil)
-         ;; 类型：MP3/OGG/WAV
-         '("TYPE" 4 t :pad-right 0)
-         ;; Title
-		 '("TITLE" 30 t)
-         ;; Author
-         '("AUTHOR" 12 t :left-align t)
-         ;; Album
-         '("ALBUM" 12 t :left-align t)
-         ;; Track
-         '("TRACK" 12 t :left-align t)
-         ;; Year
-         '("YEAR" 12 t :left-align t)
-         ;; Genre
-         '("GENRE" 12 t :left-align t)
-         ;; Duration
-         '("DURATION" 12 t :left-align t)
-         ))
-  (setq tabulated-list-use-header-line t)
-  (setq tabulated-list-entries 'dmp-table-generate-entries)
-  (setq tabulated-list-sort-key (alist-get 'tabulated-list-sort-key  dmp-config-alist))
-  (tabulated-list-init-header)
-  (tabulated-list-print t))
+  (setq dmp-vtable-instance
+        (make-vtable
+         ;; 定义列：支持通过 alist 详细配置每列的宽度、对齐和排序规则
+         :columns '((:name "播放" :width 5)
+                    (:name "标志" :width 5)
+                    (:name "类型" :width 5)
+                    (:name "标题" :width 30)
+                    (:name "作者" :width 10)
+                    (:name "专辑" :width 10)
+                    (:name "曲目" :width 10)
+                    (:name "年代" :width 10)
+                    (:name "类型" :width 10)
+                    (:name "时长" :width 10))
+
+         :objects-function  #'dmp-table-generate-objects
+
+         
+         :getter (lambda (object index &rest _ignored)
+                   (dmp-log-debug "get: object is %s" object)
+                   (aref (cadr object) index))
+         
+         :separator-width 0
+
+         :sort-by (alist-get 'table-list-sort-key dmp-config-alist)
+  )))
 
 ;;;;;;;;;配置文件
 (defun dmp-load-config ()
@@ -557,7 +604,7 @@
 
 (defun dmp-save-config ()
   "保存配置文件"
-  (setf (alist-get 'tabulated-list-sort-key dmp-config-alist) tabulated-list-sort-key)
+  (setf (alist-get 'table-list-sort-key dmp-config-alist) (vtable-sort-by dmp-vtable-instance))
   (condition-case err
       (progn
         (dmp-lisp-save dmp-config-filename dmp-config-alist t t)
@@ -577,7 +624,8 @@
           (dmp-table-mode)
           (dmp-info-start-batch)
           (with-mutex dmp-table-entries-mutex
-            (setq player-list (seq-filter 'dmp-table-entry-filter-P-mark dmp-table-entries-alist)))
+            (setq player-list (seq-filter
+                               'dmp-table-entry-filter-P-mark dmp-table-entries-alist)))
           (dmp-player-set-playlist (mapcar 'car player-list)))))
     (pop-to-buffer buffer)))
 
@@ -589,9 +637,10 @@
   (dmp-player-stop)
   (dmp-info-cancel-all)
   (setq dmp-table-entries-mutex nil)
-  (setq dmp-table-entries-alist nil))
+  (setq dmp-table-entries-alist nil)
+  (setq dmp-vtable-instance nil))
 
-(define-derived-mode dmp-table-mode tabulated-list-mode "DMP Music Mode"
+(define-derived-mode dmp-table-mode special-mode "DMP Music Mode"
   "DMP table interface major mode"
 
   (define-key dmp-table-mode-map  (kbd "SPC") 'dmp-table-play-pause)
