@@ -7,6 +7,11 @@
 ;; 使用bash
 (setq vterm-shell "/opt/local/bin/bash")
 
+(defun vterm-batch-find-files (&rest files)
+    "批量打开传入的文件列表。"
+    (dolist (file files)
+      (when (and file (not (string-empty-p file)))
+        (find-file file))))
 
 
 (defun my-vterm-mode-fun ()
@@ -26,6 +31,8 @@
 
 
 (add-to-list 'vterm-eval-cmds '("scratch" scratch-buffer))
+
+(add-to-list 'vterm-eval-cmds '("find-files" vterm-batch-find-files))
 
 (provide 'config-vterm)
 

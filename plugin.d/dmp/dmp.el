@@ -52,7 +52,8 @@
 ;; title : 歌曲标题
 ;; author: 歌曲作者
 ;; album : 专辑
-;; track : 专辑里的歌曲序号
+;; disc  : CD 编号
+;; track : 歌曲序号
 ;; year  : 年代
 ;; genre : 类型
 ;; duration: 时长
@@ -67,7 +68,8 @@
 ;; title : 歌曲标题
 ;; author: 歌曲作者
 ;; album : 专辑
-;; track : 专辑里的歌曲序号
+;; disc  : CD 编号
+;; track : 歌曲序号
 ;; year  : 年代
 ;; genre : 类型
 ;; duration: 时长
@@ -103,12 +105,12 @@
   "刷新界面"
   (interactive)
   (with-mutex dmp-table-entries-mutex
-    (vtable-revert dmp-vtable-instance)))
+    (vtable-revert-command dmp-vtable-instance)))
 
-(defun dmp-table-rebuild-all-info ()
+(defun dmp-table-rebuild-all-info (arg)
   "重新更新一遍所有元数据"
-  (interactive)
-  (dmp-info-start-batch t))
+  (interactive "P")
+  (dmp-info-start-batch arg))
 
 (defun dmp-table-rebuild-info ()
   "重新更新所在条目元数据"
@@ -123,8 +125,7 @@
   (with-mutex dmp-table-entries-mutex
     (let ((update-list))
       (setq update-list (dmp-table-append-file file))
-      (dmp-table-add-objects update-list)))
-  (dmp-info-start-batch))
+      (dmp-table-add-objects update-list))))
 
 
 (defun dmp-table-add-directory(directory)
@@ -133,8 +134,7 @@
   (with-mutex dmp-table-entries-mutex
     (let ((update-list))
       (setq update-list (dmp-table-append-directory directory))
-      (dmp-table-add-objects update-list)))
-  (dmp-info-start-batch))
+      (dmp-table-add-objects update-list))))
 
 (defun dmp-table-play-pause ()
   "播放/暂停当前歌单(P条目)"
@@ -358,6 +358,14 @@
       (setf (aref mark 3) ?U)
       (car entry))))
 
+(defun dmp-table-trans-entry-U-B-mark (entry)
+  "将某个条目的u=>B"
+  (let ((mark (aref (cadr entry) 1 )))
+    (when (equal (aref mark 3) ?U)
+      (setf (aref mark 3) ?\s)
+      (setf (aref mark 4) ?\B)
+      (car entry))))
+
 (defun dmp-table-clear-entry-U-mark (entry)
   "清除某一个条目的 u mark"
   (let ((mark (aref (cadr entry) 1 )))
@@ -395,13 +403,6 @@
     (when (and (equal (aref mark 0) ?*) (equal (aref mark 1) ?P))
       (setf (aref mark 0) ?\s)
       (setf (aref mark 1) ?\s)
-      (car entry))))
-
-(defun dmp-table-set-entry-B-mark (entry)
-  "设置某一个条目的 B mark"
-  (let ((mark (aref (cadr entry) 1 )))
-    (when (equal (aref mark 4) ?\s)
-      (setf (aref mark 4) ?B)
       (car entry))))
 
 (defun dmp-table-clear-entry-B-mark (entry)
@@ -445,7 +446,7 @@
   (with-mutex dmp-table-entries-mutex
     (dmp-table-load-entries)
     (dmp-table-recreate-table)
-    (vtable-revert dmp-vtable-instance)))
+    (vtable-revert-command dmp-vtable-instance)))
 
 
 (defun dmp-table-trans-table-entry-from-disk (entry)
@@ -464,11 +465,12 @@
         (title (aref data 4))
         (author (if info-good (aref data 5) "???"))
         (album (if info-good (aref data 6) "???"))
-        (track (if info-good (aref data 7) "???"))
-        (year (if info-good (aref data 8) "???"))
-        (genre (if info-good (aref data 9) "???"))
-        (duration (if info-good (aref data 10) "???")))
-    (list id (vector play-flag mark type title author album track year genre duration info-good))))
+        (disc (if info-good (aref data 7) "???"))
+        (track (if info-good (aref data 8) "???"))
+        (year (if info-good (aref data 9) "???"))
+        (genre (if info-good (aref data 10) "???"))
+        (duration (if info-good (aref data 11) "???")))
+    (list id (vector play-flag mark type title author album disc track year genre duration info-good))))
 
 (defun dmp-table-trans-table-entry-to-disk (entry)
   "转换内存元数据到硬盘元数据"
@@ -476,17 +478,18 @@
          (data (cadr entry))
          (mark (aref data 1))
          (P (equal (aref mark 1) ?P))
-         (I (aref data 10))
+         (I (aref data 11))
          (G (equal (aref mark 4) ?\s))
          (type (if I (aref data 2) nil))
          (title (aref data 3))
          (author (if I (aref data 4) nil))
          (album (if I (aref data 5) nil))
-         (track (if I (aref data 6) nil))
-         (year (if I (aref data 7) nil))
-         (genre (if I (aref data 8)))
-         (duration (if I (aref data 9) nil)))
-    (cons id (vector P I G type title author album track year genre duration))))
+         (disc (if I (aref data 6) nil))
+         (track (if I (aref data 7) nil))
+         (year (if I (aref data 8) nil))
+         (genre (if I (aref data 9)))
+         (duration (if I (aref data 10) nil)))
+    (cons id (vector P I G type title author album disc track year genre duration))))
   
 (defun dmp-table-save-entries()
   "保存元数据到硬盘"
@@ -512,22 +515,27 @@
   "向列表中追加单个文件，无锁"
   (dmp-log-debug "adding file %s" file)
   (if (not (assoc file dmp-table-entries-alist))
-      (setq dmp-table-entries-alist
-            (append (list (list file (vector
-                                    "   "    ;play-flag
-                                    (copy-sequence "     ")  ;mark
-                                    "???"    ;type
-                                    (file-name-nondirectory file)    ;title
-                                    "???"    ;author
-                                    "???"    ;album
-                                    "???"    ;track
-                                    "???"    ;year
-                                    "???"    ;genre
-                                    "???"    ;duration
-                                    nil      ;info_good
-                                    )))
-                    dmp-table-entries-alist))
-    (dmp-log-warn "file %s already exist" file)))
+      (progn
+        (setq dmp-table-entries-alist
+              (append (list (list file (vector
+                                        "  "    ;play-flag
+                                        (copy-sequence "     ")  ;mark
+                                        "???"    ;type
+                                        (file-name-nondirectory file)    ;title
+                                        "???"    ;author
+                                        "???"    ;album
+                                        "???"    ;disc
+                                        "???"    ;track
+                                        "???"    ;year
+                                        "???"    ;genre
+                                        "???"    ;duration
+                                        nil      ;info_good
+                                        )))
+                      dmp-table-entries-alist))
+        (list file))
+    (progn
+      (dmp-log-warn "file %s already exist" file)
+      nil)))
 
 (defun dmp-table-match-file-extensions (ext-list)
   "根据 EXT-LIST 生成匹配多个扩展名的正则表达式。"
@@ -537,19 +545,23 @@
   "添加文件，形成新条目"
   (if (and (file-regular-p file) (file-readable-p file))
       (dmp-table-append-file-internal file)
-    (message "File %s not readable" file)))
+    (progn (message "File %s not readable" file) nil)))
  
 
 (defun dmp-table-append-directory (directory)
   "添加目录，形成新条目"
-  (if (file-directory-p directory)
-      (let ((files
-             (directory-files-recursively
-              (expand-file-name directory)
-              (dmp-table-match-file-extensions '("mp3" "flac" "m4a" "ogg")))))
-        (dolist (f files)
-          (dmp-table-append-file-internal f)))
-    (message "Directory %s not readable or not exist" directory)))
+  (let ((ret-ids))
+    (if (file-directory-p directory)
+        (let ((files
+               (directory-files-recursively
+                (expand-file-name directory)
+                (dmp-table-match-file-extensions '("mp3" "flac" "m4a" "ogg")))))
+          (dolist (f files)
+            (when (dmp-table-append-file-internal f)
+              (setq ret-ids (append (list f) ret-ids))
+              )))
+      (message "Directory %s not readable or not exist" directory))
+    ret-ids))
 
 
 (defun dmp-table-remove-entries (delete-list)
@@ -568,17 +580,25 @@
          (title (propertize (aref data 3) 'face face-to-set))
          (author (propertize (aref data 4) 'face face-to-set))
          (album (propertize (aref data 5) 'face face-to-set))
-         (track (propertize (aref data 6) 'face face-to-set))
-         (year (propertize (aref data 7) 'face face-to-set))
-         (genre (propertize (aref data 8) 'face face-to-set))
-         (duration  (propertize (aref data 9) 'face face-to-set)))
-    (list id (vector play-flag mark type title author album track year genre duration))))
+         (disc (propertize (aref data 6) 'face face-to-set))
+         (track (propertize (aref data 7) 'face face-to-set))
+         (year (propertize (aref data 8) 'face face-to-set))
+         (genre (propertize (aref data 9) 'face face-to-set))
+         (duration  (propertize (aref data 10) 'face face-to-set)))
+    (list id (vector play-flag mark type title author album disc track year genre duration))))
 
 (defun dmp-table-add-objects (ids)
   "根据ids添加表格objects, 此时(vtable-objects)中没有而 dmp-table-entries-alist有"
-  (let ((new-objects (dmp-table-generate-objects ids)))
-    (dolist (object new-objects)
-      (vtable-insert-object new-object))))
+  (let ((empty-table))
+    (when ids
+      (let ((new-objects (dmp-table-generate-objects ids)))
+        (dolist (object new-objects)
+          (setq empty-table  (if (vtable-objects dmp-vtable-instance) nil t))
+          (message "empty table %s" empty-table)
+          (vtable-insert-object dmp-vtable-instance object nil 'before)
+          (when empty-table
+            (vtable-revert dmp-vtable-instance))
+          )))))
 
 
 (defun dmp-table-remove-objects (ids)
@@ -586,7 +606,7 @@
   (let ((old-object))
     (dolist (id ids)
       (setq old-object (assoc id (vtable-objects dmp-vtable-instance) 'string=))
-      (vtable-remove-object old-object))))
+      (vtable-remove-object dmp-vtable-instance old-object))))
 
 
 (defun dmp-table-update-objects (ids)
@@ -602,22 +622,10 @@
 
 (defun dmp-table-generate-objects (&optional ids)
   "生成主界面的objects，根据mark标色"
-  (let ((ret-alist nil) (do-list))
-    (setq do-list (if ids
-                      (seq-filter (lambda (entry) (member (car entry) ids))
-                                    dmp-table-entries-alist)
-                    dmp-table-entries-alist))
-    (dolist (entry do-list)
-      (setq ret-alist (append ret-alist (list
-                        (cond
-                         ((dmp-table-entry-filter-B-mark entry) (dmp-set-face entry 'dmp-B-face))
-                         ((dmp-table-entry-filter-*-mark entry) (dmp-set-face entry 'dmp-*-face))
-                         ((dmp-table-entry-filter-P-mark entry) (dmp-set-face entry 'dmp-P-face))
-                         ((dmp-table-entry-filter-D-mark entry) (dmp-set-face entry 'dmp-D-face))
-                         ((dmp-table-entry-filter-U-mark entry) (dmp-set-face entry 'dmp-U-face))
-                         ((dmp-table-entry-filter-u-mark entry) (dmp-set-face entry 'dmp-u-face)) 
-                         (t  (dmp-set-face entry 'dmp-normal-face)))))))
-    ret-alist))
+    (if ids
+        (seq-filter (lambda (entry) (member (car entry) ids))
+                    dmp-table-entries-alist)
+      dmp-table-entries-alist))
 
 (defun dmp-table-recreate-table ()
   "DMP界面定义"
@@ -630,13 +638,14 @@
                     (:name "标题" :width 30)
                     (:name "作者" :width 10)
                     (:name "专辑" :width 10)
+                    (:name "CD#"  :width 3)
                     (:name "曲目" :width 10)
                     (:name "年代" :width 10)
                     (:name "类型" :width 10)
                     (:name "时长" :width 10))
 
-         :objects-function  #'dmp-table-generate-objects
-
+         ;;:objects-function #'dmp-table-generate-objects
+         :objects dmp-table-entries-alist
          
          :getter (lambda (object index &rest _ignored)
                    (aref (cadr object) index))
@@ -644,7 +653,8 @@
          :separator-width 0
 
          :sort-by (alist-get 'table-list-sort-key dmp-config-alist)
-  )))
+         ))
+  (vtable-insert dmp-vtable-instance))
 
 ;;;;;;;;;配置文件
 (defun dmp-load-config ()
@@ -675,7 +685,6 @@
       (with-current-buffer buffer
         (let ((player-list))
           (dmp-table-mode)
-          (dmp-info-start-batch)
           (with-mutex dmp-table-entries-mutex
             (setq player-list (seq-filter
                                'dmp-table-entry-filter-P-mark dmp-table-entries-alist)))
@@ -688,7 +697,7 @@
   (dmp-table-save)
   (dmp-save-config)
   (dmp-player-cleanup)
-  (dmp-info-cancel-cleanup)
+  (dmp-info-cleanup)
   (setq dmp-table-entries-mutex nil)
   (setq dmp-table-entries-alist nil)
   (setq dmp-vtable-instance nil))
@@ -716,6 +725,7 @@
   (define-key dmp-table-mode-map  (kbd "C-u mp") 'dmp-table-mark-remove-player)
   (define-key dmp-table-mode-map  "g"  'dmp-table-refresh)
   (define-key dmp-table-mode-map  (kbd "C-x G") 'dmp-table-rebuild-all-info)
+  (define-key dmp-table-mode-map  (kbd "C-u C-x G") 'dmp-table-rebuild-all-info)
   (define-key dmp-table-mode-map  "G"  'dmp-table-rebuild-info)
   (define-key dmp-table-mode-map  "af"  'dmp-table-add-file)
   (define-key dmp-table-mode-map  "ad"  'dmp-table-add-directory)

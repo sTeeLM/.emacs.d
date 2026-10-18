@@ -39,9 +39,11 @@ def get_audio_metadata(file_path):
         return json.dumps({"error": f"File not found: {file_path}"}, ensure_ascii=False)
 
     metadata = {
+        "type":  "XXX",
         "title": "",
         "author": "",
         "album": "",
+        "disc": "",
         "track": "",
         "year": "",
         "genre": "",
@@ -61,19 +63,25 @@ def get_audio_metadata(file_path):
         # MP3 格式
         if isinstance(audio, MP3) and audio.tags:
             tags = audio.tags
+            metadata["type"]  = 'MP3'
             metadata["title"] = str(tags.get('TIT2', ''))
             metadata["author"] = str(tags.get('TPE1', ''))
             metadata["album"] = str(tags.get('TALB', ''))
+            metadata["disc"] = str(tags.get('TPOS', '')) 
             metadata["track"] = str(tags.get('TRCK', ''))
             metadata["year"] = str(tags.get('TDRC', tags.get('TYER', '')))
             metadata["genre"] = str(tags.get('TCON', ''))
 
         # M4A 格式
         elif isinstance(audio, MP4) and audio.tags:
+            metadata["type"]  = 'M4A'
             tags = audio.tags
             metadata["title"] = "".join(tags.get('\xa9nam', []))
             metadata["author"] = "".join(tags.get('\xa9ART', []))
             metadata["album"] = "".join(tags.get('\xa9alb', []))
+
+            disc_info = tags.get('disk', [(0, 0)])
+            metadata["disc"] = str(disc_info[0][0]) if (disc_info and disc_info[0][0] > 0) else ""           
             track_info = tags.get('trkn', [(0, 0)])
             metadata["track"] = str(track_info[0][0]) if (track_info and track_info[0][0] > 0) else ""
             metadata["year"] = "".join(tags.get('\xa9day', []))
@@ -86,18 +94,22 @@ def get_audio_metadata(file_path):
                     val = audio.get(k)
                     if val: return str(val[0])
                 return ""
-
+            if isinstance (audio, FLAC):
+                metadata["type"] = 'FLAC'
+            else:
+                metadata["type"] = 'OGG'
             metadata["title"] = get_vorbis(['title'])
             metadata["author"] = get_vorbis(['artist', 'author'])
             metadata["album"] = get_vorbis(['album'])
+            metadata["disc"] = get_vorbis(['discnumber', 'disc']) 
             metadata["track"] = get_vorbis(['tracknumber', 'track'])
             metadata["year"] = get_vorbis(['date', 'year'])
             metadata["genre"] = get_vorbis(['genre'])
 
     except Exception as e:
-        return json.dumps({"error": f"Failed to parse metadata: {str(e)}"}, ensure_ascii=False)
+        return (1, json.dumps({"error": f"Failed to parse metadata: {str(e)}"}, ensure_ascii=False))
 
-    return json.dumps(metadata, ensure_ascii=False, indent=4)
+    return (0, json.dumps(metadata, ensure_ascii=False, indent=4))
 
 
 def main():
@@ -127,15 +139,18 @@ def main():
     if args.wait:
         input_data = sys.stdin.readline().strip()
 
-    if input_data != "START":
-        sys.exit(0)
+        if input_data != "START":
+            print(f'invalid command {input_data}')
+            sys.exit(1)
 
     if args.delay != 0:
         time.sleep(args.delay)
         
-    json_output = get_audio_metadata(args.file_path)
+    (exit_status, json_output) = get_audio_metadata(args.file_path)
 
     print(json_output)
+
+    sys.exit(exit_status)
     
 # ─── 使用示例 ───
 if __name__ == "__main__":
