@@ -37,7 +37,7 @@
   "D 条目使用的face")
 
 (defface dmp-B-face
-  '((t (:inherit normal :foreground "gray")))
+  '((t (:inherit normal :foreground "#FF3456")))
   "B 条目使用的face")
 
 
@@ -107,10 +107,16 @@
   (with-mutex dmp-table-entries-mutex
     (vtable-revert-command dmp-vtable-instance)))
 
-(defun dmp-table-rebuild-all-info (arg)
-  "重新更新一遍所有元数据"
-  (interactive "P")
-  (dmp-info-start-batch arg))
+(defun dmp-table-rebuild-all-info ()
+  "批量更新一遍所有元数据还未更新的条目"
+  (interactive)
+  (dmp-info-start-batch))
+
+(defun dmp-table-rebuild-all-info-force ()
+  "批量更新一遍所有元数据，无论是否更新"
+  (interactive)
+  (dmp-info-start-batch t))
+
 
 (defun dmp-table-rebuild-info ()
   "重新更新所在条目元数据"
@@ -118,6 +124,11 @@
   (let ((id (car (vtable-current-object))))
     (when id
       (dmp-info-start-oneshot id))))
+
+(defun dmp-table-cancel-rebuild-info ()
+  "终止批量更新进程"
+  (interactive)
+  (dmp-info-cancel-all))
 
 (defun dmp-table-add-file(file)
   "从单个文件添加歌曲"
@@ -146,7 +157,7 @@
   (interactive)
   (dmp-player-stop))
 
-(defun dmp-play-current ()
+(defun dmp-table-play-current ()
   "播放当前选中歌曲，但是不加入歌单"
   (interactive)
   (let ((id (car (vtable-current-object))))
@@ -218,7 +229,8 @@
     (let ((update-list))
       (setq update-list (seq-keep 'dmp-table-clear-entry-*-mark dmp-table-entries-alist))
       (setq update-list
-            (append update-list (seq-keep 'dmp-table-clear-entry-D-mark dmp-table-entries-alist)))
+            (seq-uniq
+             (append update-list (seq-keep 'dmp-table-clear-entry-D-mark dmp-table-entries-alist))))
       (dmp-table-update-objects update-list))))
 
 (defun dmp-table-mark-to-delete ()
@@ -346,7 +358,7 @@
 
 (defun dmp-table-set-entry-u-mark-if-not-valid (entry)
   "设置某一个条目的 u mark, 如果元数据无效"
-  (let ((mark (aref (cadr entry) 1 )) (info-good (aref (cadr entry) 10)))
+  (let ((mark (aref (cadr entry) 1 )) (info-good (aref (cadr entry) 11)))
     (when (and (equal (aref mark 3) ?\s) (not info-good))
       (setf (aref mark 3) ?u )
       (car entry))))
@@ -431,7 +443,6 @@
 (defun dmp-table-entry-filter-u-mark (entry)
   "如果某个条目有u mark 返回，否则返回nil"
   (when (equal (aref (aref (cadr entry) 1 ) 3) ?u) entry))
-
 
 (defun dmp-table-entry-filter-B-mark (entry)
   "如果某个条目有B mark 返回，否则返回nil"
@@ -570,7 +581,48 @@
     (setq dmp-table-entries-alist (assoc-delete-all key dmp-table-entries-alist))))
 
 
-(defun dmp-set-face (entry face-to-set)
+
+
+(defun dmp-table-add-objects (ids)
+  "根据ids添加表格objects, 此时(vtable-objects)中没有而 dmp-table-entries-alist有"
+  (when ids
+    (let ((new-objects (dmp-table-generate-objects ids)))
+      (dolist (object new-objects)
+        (vtable-insert-object dmp-vtable-instance object nil 'before)))))
+
+(defun my-vtable-insert-object (orig-fun table object &optional location before)
+  "对vtable-insert-object 的补丁函数，原始函数在空table时，有bug"
+  (if (null (vtable-objects table))
+      (progn
+        (setf (vtable-objects table) (list object))
+        (vtable--recompute-numerical table (vtable--compute-cached-line table object))
+        (with-current-buffer (vtable-buffer table)
+          (vtable-goto-table table)
+          (vtable-revert-command table))) ;;就是这个地方
+    (funcall orig-fun table object location before)))
+
+(advice-add 'vtable-insert-object :around #'my-vtable-insert-object)
+
+(defun dmp-table-remove-objects (ids)
+  "根据ids删除表格objects, 此时(vtable-objects)中有而 dmp-table-entries-alist没有"
+  (let ((old-object))
+    (dolist (id ids)
+      (setq old-object (assoc id (vtable-objects dmp-vtable-instance) 'string=))
+      (vtable-remove-object dmp-vtable-instance old-object))))
+
+
+(defun dmp-table-update-objects (ids)
+  "根据id更新表格objects, 此时(vtable-objects)中有而 dmp-table-entries-alist有"
+  (dmp-log-debug "dmp-table-update-objects %d items" (length ids))
+  (when ids
+    (let ((new-objects (dmp-table-generate-objects ids))
+          (old-object) (new-object))
+      (dolist (id ids)
+        (setq old-object (assoc id (vtable-objects  dmp-vtable-instance) 'string=))
+        (setq new-object (assoc id new-objects 'string=))
+        (vtable-update-object dmp-vtable-instance new-object old-object)))))
+
+(defun dmp-table-set-object-face (entry face-to-set)
   "将条目设置特定的face"
   (let* ((id (car entry))
          (data (cadr entry))
@@ -587,46 +639,34 @@
          (duration  (propertize (aref data 10) 'face face-to-set)))
     (list id (vector play-flag mark type title author album disc track year genre duration))))
 
-(defun dmp-table-add-objects (ids)
-  "根据ids添加表格objects, 此时(vtable-objects)中没有而 dmp-table-entries-alist有"
-  (let ((empty-table))
-    (when ids
-      (let ((new-objects (dmp-table-generate-objects ids)))
-        (dolist (object new-objects)
-          (setq empty-table  (if (vtable-objects dmp-vtable-instance) nil t))
-          (message "empty table %s" empty-table)
-          (vtable-insert-object dmp-vtable-instance object nil 'before)
-          (when empty-table
-            (vtable-revert dmp-vtable-instance))
-          )))))
-
-
-(defun dmp-table-remove-objects (ids)
-  "根据ids删除表格objects, 此时(vtable-objects)中有而 dmp-table-entries-alist没有"
-  (let ((old-object))
-    (dolist (id ids)
-      (setq old-object (assoc id (vtable-objects dmp-vtable-instance) 'string=))
-      (vtable-remove-object dmp-vtable-instance old-object))))
-
-
-(defun dmp-table-update-objects (ids)
-  "根据id更新表格objects, 此时(vtable-objects)中有而 dmp-table-entries-alist有"
-  (dmp-log-debug "dmp-table-update-objects %s" ids)
-  (when ids
-    (let ((new-objects (dmp-table-generate-objects ids))
-          (old-object) (new-object))
-      (dolist (id ids)
-        (setq old-object (assoc id (vtable-objects  dmp-vtable-instance) 'string=))
-        (setq new-object (assoc id new-objects 'string=))
-        (vtable-update-object dmp-vtable-instance new-object old-object)))))
 
 (defun dmp-table-generate-objects (&optional ids)
-  "生成主界面的objects，根据mark标色"
+  "添加face, 过滤并生成主界面的objects，根据ids选取dmp-table-entries-alist, 如果ids 为空，返回全部"
+  (let ((todo-list) (ret-list))
     (if ids
-        (seq-filter (lambda (entry) (member (car entry) ids))
-                    dmp-table-entries-alist)
-      dmp-table-entries-alist))
+        (setq todo-list (seq-filter (lambda (x) (member (car x) ids) ) dmp-table-entries-alist))
+      (setq todo-list dmp-table-entries-alist));; 这里必须复制一个列表
+    (dolist (entry todo-list)
+      (setq ret-list
+            (append (list
+                     (cond
+                      ((dmp-table-entry-filter-*-mark entry)
+                       (dmp-table-set-object-face entry 'dmp-*-face))
+                      ((dmp-table-entry-filter-P-mark entry)
+                       (dmp-table-set-object-face entry 'dmp-P-face))
+                      ((dmp-table-entry-filter-U-mark entry)
+                       (dmp-table-set-object-face entry 'dmp-U-face))
+                      ((dmp-table-entry-filter-u-mark entry)
+                       (dmp-table-set-object-face entry 'dmp-u-face))
+                      ((dmp-table-entry-filter-D-mark entry)
+                       (dmp-table-set-object-face entry 'dmp-D-face))
+                      ((dmp-table-entry-filter-B-mark entry)
+                       (dmp-table-set-object-face entry 'dmp-B-face))
+                      (t (dmp-table-set-object-face entry 'dmp-normal-face)))) ret-list)))
+    ret-list))
+        
 
+      
 (defun dmp-table-recreate-table ()
   "DMP界面定义"
   (setq dmp-vtable-instance
@@ -635,22 +675,22 @@
          :columns '((:name "播放" :width 5)
                     (:name "标志" :width 5)
                     (:name "类型" :width 5)
-                    (:name "标题" :width 30)
-                    (:name "作者" :width 10)
-                    (:name "专辑" :width 10)
-                    (:name "CD#"  :width 3)
-                    (:name "曲目" :width 10)
+                    (:name "标题" :width 40)
+                    (:name "作者" :width 40)
+                    (:name "专辑" :width 40)
+                    (:name "CD#"  :width 5)
+                    (:name "曲目" :width 5)
                     (:name "年代" :width 10)
                     (:name "类型" :width 10)
-                    (:name "时长" :width 10))
+                    (:name "时长" :width 15))
 
-         ;;:objects-function #'dmp-table-generate-objects
-         :objects dmp-table-entries-alist
+         :objects-function #'dmp-table-generate-objects
+         ;;:objects dmp-table-entries-alist
          
-         :getter (lambda (object index &rest _ignored)
+         :getter (lambda (object index table)
                    (aref (cadr object) index))
          
-         :separator-width 0
+         :separator-width 1
 
          :sort-by (alist-get 'table-list-sort-key dmp-config-alist)
          ))
@@ -725,7 +765,8 @@
   (define-key dmp-table-mode-map  (kbd "C-u mp") 'dmp-table-mark-remove-player)
   (define-key dmp-table-mode-map  "g"  'dmp-table-refresh)
   (define-key dmp-table-mode-map  (kbd "C-x G") 'dmp-table-rebuild-all-info)
-  (define-key dmp-table-mode-map  (kbd "C-u C-x G") 'dmp-table-rebuild-all-info)
+  (define-key dmp-table-mode-map  (kbd "C-u C-x G") 'dmp-table-rebuild-all-info-force)
+  (define-key dmp-table-mode-map  (kbd "C-x C") 'dmp-table-cancel-rebuild-info)
   (define-key dmp-table-mode-map  "G"  'dmp-table-rebuild-info)
   (define-key dmp-table-mode-map  "af"  'dmp-table-add-file)
   (define-key dmp-table-mode-map  "ad"  'dmp-table-add-directory)

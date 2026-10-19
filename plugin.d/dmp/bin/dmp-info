@@ -11,27 +11,70 @@ from mutagen.flac import FLAC
 from mutagen.oggvorbis import OggVorbis
 from mutagen.mp4 import MP4
 
+# 尝试导入智能编码检测库，如果没有安装，则回退到备用编码尝试
+try:
+    import charset_normalizer as chardet
+except ImportError:
+    try:
+        import chardet
+    except ImportError:
+        chardet = None
+
+def safe_to_utf8(text):
+    """
+    智能将输入文本转换为正确的 UTF-8 格式，修复由非 UTF-8 编码导致的乱码。
+    """
+    if not text:
+        return ""
+    
+    # 确保是字符串类型
+    text_str = str(text)
+    
+    try:
+        # 很多乱码是因为 mutagen 将 GBK 字节错误地按照 latin-1 (ISO-8859-1) 进行了读取。
+        # 这里将其还原回原始字节
+        raw_bytes = text_str.encode('latin-1')
+    except UnicodeEncodeError:
+        # 如果无法通过 latin-1 还原，说明可能已经包含了超出范围的字符，尝试直接用 utf-8 重新编码获得字节
+        raw_bytes = text_str.encode('utf-8', errors='ignore')
+
+    # 优先使用自动编码检测工具
+    if chardet is not None:
+        try:
+            result = chardet.detect(raw_bytes)
+            encoding = result.get('encoding')
+            if encoding:
+                return raw_bytes.decode(encoding, errors='replace')
+        except Exception:
+            pass
+
+    # 如果没有检测库或检测失败，使用常见编码链尝试解码（国内主要针对 GBK / GB18030 / UTF-8）
+    fallback_encodings = ['utf-8', 'gb18030', 'gbk', 'big5', 'latin-1']
+    for enc in fallback_encodings:
+        try:
+            return raw_bytes.decode(enc)
+        except UnicodeDecodeError:
+            continue
+            
+    # 如果都失败了，强制强行以 UTF-8 替换错误字符的方式输出
+    return raw_bytes.decode('utf-8', errors='replace')
+
 def format_duration(seconds):
     """将秒数（浮点数）转换为 小时:分钟:秒:微秒 的格式"""
     if seconds is None or seconds == "":
         return ""
     
-    # 提取总秒数和毫秒
     total_seconds = int(seconds)
-    # 巧妙处理浮点数精度问题，防止四舍五入引发的误差
     microseconds = int(round((seconds - total_seconds) * 1000))
     
-    # 如果毫秒进位到了 1000，手动进位给秒
     if microseconds >= 1000:
         total_seconds += 1
         microseconds -= 1000
 
-    # 计算时、分、秒
     hours = total_seconds // 3600
     minutes = (total_seconds % 3600) // 60
     secs = total_seconds % 60
     
-    # 格式化输出为 HH:MM:SS:fff
     return f"{hours:02d}:{minutes:02d}:{secs:02d}:{microseconds:03d}"
 
 def get_audio_metadata(file_path):
@@ -47,7 +90,7 @@ def get_audio_metadata(file_path):
         "track": "",
         "year": "",
         "genre": "",
-        "duration": ""  # 格式将变更为 小时:分钟:秒:微秒
+        "duration": ""  
     }
 
     try:
@@ -55,44 +98,44 @@ def get_audio_metadata(file_path):
         if audio is None:
             return json.dumps({"error": "Unsupported or invalid audio format"}, ensure_ascii=False)
 
-        # 1. 提取时长并转换为目标格式
         if hasattr(audio, 'info') and hasattr(audio.info, 'length'):
             metadata["duration"] = format_duration(audio.info.length)
 
-        # 2. 解析各格式对应的底层标签
         # MP3 格式
         if isinstance(audio, MP3) and audio.tags:
             tags = audio.tags
             metadata["type"]  = 'MP3'
-            metadata["title"] = str(tags.get('TIT2', ''))
-            metadata["author"] = str(tags.get('TPE1', ''))
-            metadata["album"] = str(tags.get('TALB', ''))
-            metadata["disc"] = str(tags.get('TPOS', '')) 
-            metadata["track"] = str(tags.get('TRCK', ''))
-            metadata["year"] = str(tags.get('TDRC', tags.get('TYER', '')))
-            metadata["genre"] = str(tags.get('TCON', ''))
+            # 将提取出的字符串全部传入 safe_to_utf8 进行智能转换
+            metadata["title"] = safe_to_utf8(tags.get('TIT2', ''))
+            metadata["author"] = safe_to_utf8(tags.get('TPE1', ''))
+            metadata["album"] = safe_to_utf8(tags.get('TALB', ''))
+            metadata["disc"] = safe_to_utf8(tags.get('TPOS', '')) 
+            metadata["track"] = safe_to_utf8(tags.get('TRCK', ''))
+            metadata["year"] = safe_to_utf8(tags.get('TDRC', tags.get('TYER', '')))
+            metadata["genre"] = safe_to_utf8(tags.get('TCON', ''))
 
         # M4A 格式
         elif isinstance(audio, MP4) and audio.tags:
             metadata["type"]  = 'M4A'
             tags = audio.tags
-            metadata["title"] = "".join(tags.get('\xa9nam', []))
-            metadata["author"] = "".join(tags.get('\xa9ART', []))
-            metadata["album"] = "".join(tags.get('\xa9alb', []))
+            metadata["title"] = safe_to_utf8("".join(tags.get('\xa9nam', [])))
+            metadata["author"] = safe_to_utf8("".join(tags.get('\xa9ART', [])))
+            metadata["album"] = safe_to_utf8("".join(tags.get('\xa9alb', [])))
 
             disc_info = tags.get('disk', [(0, 0)])
-            metadata["disc"] = str(disc_info[0][0]) if (disc_info and disc_info[0][0] > 0) else ""           
+            metadata["disc"] = safe_to_utf8(str(disc_info[0][0]) if (disc_info and disc_info[0][0] > 0) else "")           
             track_info = tags.get('trkn', [(0, 0)])
-            metadata["track"] = str(track_info[0][0]) if (track_info and track_info[0][0] > 0) else ""
-            metadata["year"] = "".join(tags.get('\xa9day', []))
-            metadata["genre"] = "".join(tags.get('\xa9gen', []))
+            metadata["track"] = safe_to_utf8(str(track_info[0][0]) if (track_info and track_info[0][0] > 0) else "")
+            metadata["year"] = safe_to_utf8("".join(tags.get('\xa9day', [])))
+            metadata["genre"] = safe_to_utf8("".join(tags.get('\xa9gen', [])))
 
         # FLAC 或 OGG 格式
         elif isinstance(audio, (FLAC, OggVorbis)):
             def get_vorbis(keys):
                 for k in keys:
                     val = audio.get(k)
-                    if val: return str(val[0])
+                    # Vorbis 注释规范规定必须是 UTF-8，但为了防范万一，同样过一遍清洗
+                    if val: return safe_to_utf8(val[0])
                 return ""
             if isinstance (audio, FLAC):
                 metadata["type"] = 'FLAC'
@@ -118,27 +161,14 @@ def main():
     )
 
     parser.add_argument("file_path", type=str, help="音频文件路径")
-
-    parser.add_argument(
-        "-w", "--wait",
-        action ="store_true",
-        default = False,
-        help="是否等待stdin输入START再启动解析"
-    )
-    
-    parser.add_argument(
-        "-n", "--delay",
-        type = int,
-        default = 0,
-        help="延迟n秒再启动"
-    )
+    parser.add_argument("-w", "--wait", action ="store_true", default = False, help="是否等待stdin输入START再启动解析")
+    parser.add_argument("-n", "--delay", type = int, default = 0, help="延迟n秒再启动")
 
     args = parser.parse_args()
 
     input_data = None
     if args.wait:
         input_data = sys.stdin.readline().strip()
-
         if input_data != "START":
             print(f'invalid command {input_data}')
             sys.exit(1)
@@ -147,11 +177,8 @@ def main():
         time.sleep(args.delay)
         
     (exit_status, json_output) = get_audio_metadata(args.file_path)
-
     print(json_output)
-
     sys.exit(exit_status)
     
-# ─── 使用示例 ───
 if __name__ == "__main__":
     main()

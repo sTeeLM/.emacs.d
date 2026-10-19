@@ -30,18 +30,20 @@
   (setq  dmp-info-update-process-mutex nil))
 
 (defun dmp-info-set-target-info (target parsed-object)
-  (let (data (cadr target))
-    (setf (aref data 2) (assoc 'type parsed-object))
-    (setf (aref data 3) (assoc 'title parsed-object))
-    (setf (aref data 4) (assoc 'author parsed-object))
-    (setf (aref data 5) (assoc 'album parsed-object))
-    (setf (aref data 6) (assoc 'disc parsed-object))
-    (setf (aref data 7) (assoc 'track parsed-object))
-    (setf (aref data 8) (assoc 'year parsed-object))
-    (setf (aref data 9) (assoc 'genre parsed-object))
-    (setf (aref data 10) (assoc 'duration parsed-object))
+  (let ((data (cadr target)))
+    (setf (aref data 2) (alist-get 'type parsed-object))
+    (setf (aref data 3) (alist-get 'title parsed-object))
+    (setf (aref data 4) (alist-get 'author parsed-object))
+    (setf (aref data 5) (alist-get 'album parsed-object))
+    (setf (aref data 6) (alist-get 'disc parsed-object))
+    (setf (aref data 7) (alist-get 'track parsed-object))
+    (setf (aref data 8) (alist-get 'year parsed-object))
+    (setf (aref data 9) (alist-get 'genre parsed-object))
+    (setf (aref data 10) (alist-get 'duration parsed-object))
     (setf (aref data 11) t) ;; info-good
-    ))
+    )
+  (dmp-table-clear-entry-B-mark target))
+
 
 (defun dmp-info-update-target (status target &optional output)
   "更新target状态：canceled:清除U, failed: U->B, success: 更新元数据并清除U
@@ -50,9 +52,10 @@
          (parsed-object))
     (if (assoc id dmp-table-entries-alist 'string=)
         (progn
-          (condition-case err
-              (setq parsed-object (json-parse-string output :object-type 'alist))
-            (error (dmp-log-warn "parse output failed %s %s" output (error-message-string err))))
+          (when (eq status 'success)
+            (condition-case err
+                (setq parsed-object (json-parse-string output :object-type 'alist))
+              (error (dmp-log-warn "parse output failed %s %s" output (error-message-string err)))))
           (cond
            ((eq status 'canceled)
             (dmp-table-clear-entry-U-mark target))
@@ -62,44 +65,45 @@
             (dmp-table-clear-entry-U-mark target)
             (dmp-info-set-target-info target parsed-object)
             ))
-        (dmp-table-update-objects (list id)))
-    (dmp-log-warn "target already deleted %s" id))))
+          (dmp-table-update-objects (list id)))
+      (dmp-log-warn "target already deleted %s" id))))
   
 
 (defun dmp-info-process-sentinel (proc event)
   "更新进程的sentinel"
-  (with-mutex dmp-table-entries-mutex
-    (with-mutex dmp-info-update-process-mutex
-      (let  ((proc-quit t)(proc-restart nil)
-             (proc-status (process-status proc))
-             (proc-exit-code (process-exit-status proc))
-             (proc-output (dmp-process-get proc 'output))
-             (target  (dmp-process-get proc 'target)))
-
+  (let  ((proc-quit t)(proc-restart nil)
+         (proc-status (process-status proc))
+         (proc-exit-code (process-exit-status proc))
+         (proc-output (dmp-process-get proc "output"))
+         (target  (dmp-process-get proc "target")))
+    (with-mutex dmp-table-entries-mutex
+      (with-mutex dmp-info-update-process-mutex
         (cond
          ((or (eq proc-status 'run) (eq proc-status 'stop))
           (dmp-log-warn "info process still running or stopped")
           (setq proc-quit nil))
          ((eq proc-status 'signal)
           (dmp-log-warn "info process killed with %d" proc-exit-code)
-          (dmp-info-update-target 'canceled target))
+          (dmp-info-update-target 'canceled))
          ((eq proc-status 'exit)
           (dmp-log-info "info process exited with %d output %s" proc-exit-code proc-output)
           (if (= 0 proc-exit-code)
               (dmp-info-update-target 'success target proc-output)
-            (dmp-info-update-target 'failed target proc-output))))
+            (dmp-info-update-target 'failed target proc-output))
+          (setq proc-restart t)))
         (when proc-quit ;; 从进程列表中删除
           (setq dmp-info-update-process-alist
-                (assoc-delete-all proc dmp-info-update-process-alist))))))
+                (assoc-delete-all proc dmp-info-update-process-alist)))))
   ;; 尝试再次启动进程
-  (dmp-info-start-update-process))
+    (when proc-restart
+      (dmp-info-start-update-process))))
                
 
 (defun dmp-info-process-filter (proc string)
   "更新进程的output"
-  (let ((proc-output (dmp-process-get proc 'output)))
+  (let ((proc-output (dmp-process-get proc "output")))
     (setq proc-output (concat proc-output string))
-    (dmp-process-set proc 'output proc-output)))
+    (dmp-process-set proc "output" proc-output)))
 
 
 (defun dmp-info-start-update-process-internal (target)
@@ -111,22 +115,25 @@
           (setq process (make-process
                          :name "dmp-info"
                          :buffer nil
-                         :command (format "%s -w -n %d %s"
-                                          dmp-info-program-path
-                                          dmp-info-delay-sec
-                                          (car target))
+                         :command (list
+                                   dmp-info-program-path
+                                   "-w"
+                                   "-n"
+                                   (format "%d" dmp-info-delay-sec)
+                                   (car target))
                          :connection-type 'pipe
                          :sentinel 'dmp-info-process-sentinel
                          :filter   'dmp-info-process-filter))
           (when process
-            (dmp-process-set process 'target target)
+            (dmp-process-set process "target" target)
+            (dmp-process-set process "output" nil)
             (process-send-string process "START\n")
             (process-send-eof process)))
       (error (progn
            (setq process nil)
            (dmp-log-warn "start info process on %s failed %s"
-                         (car target) (error-message-string err))))))
-  process)
+                         (car target) (error-message-string err)))))
+    process))
 
 
 (defun dmp-info-start-update-process()
@@ -140,36 +147,54 @@
         ;; 计算需要启动多少个进程
         (dotimes (i (- dmp-info-max-proc-cnt (length dmp-info-update-process-alist)))
           ;;找到一个u标记的条目
-          (catch 'break-tag
-            (dolist (entry dmp-table-entries-alist)
-              (when (dmp-table-entry-filter-u-mark entry)
-                (setq target entry)
-                (throw 'break-tag 0))))
-          ;; 启动进程
-          (setq process (dmp-info-start-update-process-internal target))
-          ;; 标记条目为U
-          (dmp-table-trans-entry-u-U-mark target)
-          (dmp-table-update-object (list car target))
-          (if process
+          (setq target (seq-find #'dmp-table-entry-filter-u-mark dmp-table-entries-alist))
+          (if target
               (progn
-                (dmp-log-info "start info process on %s ok" (car target))
-                (setq dmp-info-update-process-alist (append ;;添加进程列表
-                                                     dmp-info-update-process-alist
-                                                     (list (cons process (car target))))))                
+                ;; 启动进程
+                (setq process (dmp-info-start-update-process-internal target))
+                ;; 标记条目为U
+                (dmp-table-trans-entry-u-U-mark target)
+                (dmp-table-update-objects (list (car target)))
+                (if process
+                    (progn
+                      (dmp-log-info "start info process on %s ok" (car target))
+                      (setq dmp-info-update-process-alist (append ;;添加进程列表
+                                                           dmp-info-update-process-alist
+                                                           (list (cons process (car target))))))                
+                  (progn
+                    (dmp-log-warn "skip %s due failed of starting process" (car target))
+                    (dmp-info-update-target 'failed target))))
             (progn
-              (dmp-log-warn "skip %s due failed of starting process" (car target))
-              (dmp-info-update-target 'failed target))))))))
+              (message "All entries have been updated!")
+              (dmp-log-info "batch update job done"))))))))
 
 (defun dmp-info-stop-update-process()
   "杀死更新进程"
-  nil)
+  (with-mutex dmp-info-update-process-mutex
+    (dolist (item dmp-info-update-process-alist)
+      (message "will kill process %s" (car item))
+      (kill-process (car item))))
+  ;; 等待所有进程退出
+  (let ((wait-cnt 0))
+    (while (and dmp-info-update-process-alist (< wait-cnt 5))
+      (sleep-for 1)
+      (setq wait-cnt (1+ wait-cnt)))))
 
 (defun dmp-info-cancel-all ()
   "杀死所有更新info的进程，等待所有进程退出，取消所有u/U标记"
-  nil)
+  (let ((update-list))
+    (dmp-info-stop-update-process)
+    (with-mutex dmp-table-entries-mutex
+      (setq update-list
+            (seq-uniq
+             (append
+              (seq-keep 'dmp-table-trans-entry-u-U-mark dmp-table-entries-alist)
+              (seq-keep 'dmp-table-clear-entry-U-mark dmp-table-entries-alist))))
+      (dmp-table-update-objects update-list))))
 
 (defun dmp-info-start-batch(&optional force)
   "对待更新条目做u标记，启动批量更新，如果force为nil，对于元数据有效的条目，跳过"
+  (dmp-log-info "dmp-info-start-batch force = %s" force)
   ;; 标注U
   (let ((update-list))
     (with-mutex dmp-table-entries-mutex
@@ -178,6 +203,7 @@
                                       dmp-table-entries-alist))
         (setq update-list (seq-keep 'dmp-table-set-entry-u-mark-if-not-valid
                                     dmp-table-entries-alist)))
+      (message "%d" (length update-list))
       (dmp-table-update-objects update-list))
     (dmp-info-start-update-process)))
 
@@ -185,7 +211,7 @@
   "启动单次更新，总是强制更新"
   (let ((output) (target))
     (with-mutex dmp-table-entries-mutex
-      (setq target (assoc id dmp-table-entries-alist 'string))
+      (setq target (assoc id dmp-table-entries-alist 'string=))
       (if (or (not target) (dmp-table-entry-filter-U-mark target)
               (dmp-table-entry-filter-u-mark target))
           (dmp-log-warn "can not update %s, deleted or in update list" id)
@@ -193,7 +219,7 @@
           (dmp-table-set-entry-u-mark target)
           (dmp-table-trans-entry-u-U-mark target)
           (condition-case err
-              (setq output (shell-command-to-string (format "%s %s" dmp-info-program-path id)))
+              (setq output (shell-command-to-string (format "%s \"%s\"" dmp-info-program-path id)))
             (error (dmp-log-warn "start info process on %s failed %s"
                                  id (error-message-string err))))
           (if output
