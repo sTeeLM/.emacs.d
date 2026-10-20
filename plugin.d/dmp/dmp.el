@@ -10,7 +10,7 @@
 (require 'dmp-player)
 (require 'dmp-info)
 
-(defconst dmp-buffer-name "*Music*")
+(defconst dmp-table-buffer-name "*DMP Music*")
 
 (defface dmp-normal-face
   '((t (:inherit normal)))
@@ -688,7 +688,9 @@
          ;;:objects dmp-table-entries-alist
          
          :getter (lambda (object index table)
-                   (aref (cadr object) index))
+                   (if (equal 7 index) ;;曲目输出数字
+                       (string-to-number (aref (cadr object) index))
+                     (aref (cadr object) index)))
          
          :separator-width 1
 
@@ -718,7 +720,7 @@
   "打开DMP的主界面"
   (interactive)
   (dmp-log-debug "dmp-open-buffer called")
-  (let* ((buffer-name dmp-buffer-name)
+  (let* ((buffer-name dmp-table-buffer-name)
          (buffer (get-buffer buffer-name)))
     (unless buffer
       (setq buffer (generate-new-buffer buffer-name))
@@ -741,6 +743,18 @@
   (setq dmp-table-entries-mutex nil)
   (setq dmp-table-entries-alist nil)
   (setq dmp-vtable-instance nil))
+
+(defun dmp-prevent-duplicate-music-window ()
+  "让全局只有一个*Music* 窗口"
+  (let* ((target-buffer-name dmp-table-buffer-name)
+         (target-buf (get-buffer target-buffer-name)))
+    (when (and target-buf (buffer-live-p target-buf))
+      (let ((music-windows (get-buffer-window-list target-buf nil t)))
+        (when (> (length music-windows) 1)
+          (dolist (win music-windows)
+            (unless (eq win (selected-window))
+              (set-window-buffer win (other-buffer target-buf)))))))))
+
 
 (define-derived-mode dmp-table-mode special-mode "DMP Music Mode"
   "DMP table interface major mode"
@@ -777,7 +791,7 @@
   (dmp-info-init)
   (dmp-player-init)
   (dmp-table-reload)
-  (add-hook 'kill-buffer-hook #'dmp-table-clean nil t))
-
+  (add-hook 'kill-buffer-hook #'dmp-table-clean nil t)
+  (add-hook 'window-configuration-change-hook #'dmp-prevent-duplicate-music-window nil t))
 
 (provide 'dmp)

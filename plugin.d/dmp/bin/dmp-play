@@ -1,0 +1,376 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+import sys
+import json
+import os
+import time
+import argparse
+import math
+import random
+import curses  # 引入内置的 ncurses 接口库
+import numpy as np
+os.environ["PYGAME_HIDE_SUPPORT_PROMPT"] = "1" # 抑制傻逼pygame-ce 2.5.8 (SDL 2.32.10, Python 3.14.7)
+import pygame
+import pygame.mixer  # 显式引入混音器子模块，彻底解决 pygame-ce 懒加载报错
+from scipy.fftpack import fft
+from mutagen import File
+from mutagen.mp3 import MP3
+from mutagen.flac import FLAC
+from mutagen.oggvorbis import OggVorbis
+from mutagen.mp4 import MP4
+
+# 尝试导入智能编码检测库
+try:
+    import charset_normalizer as chardet
+except ImportError:
+    try:
+        import chardet
+    except ImportError:
+        chardet = None
+
+def safe_to_utf8(text):
+    """智能将输入文本转换为正确的 UTF-8 格式，修复乱码"""
+    if not text: return ""
+    text_str = str(text)
+    try:
+        raw_bytes = text_str.encode('latin-1')
+    except UnicodeEncodeError:
+        raw_bytes = text_str.encode('utf-8', errors='ignore')
+    if chardet is not None:
+        try:
+            result = chardet.detect(raw_bytes)
+            encoding = result.get('encoding')
+            if encoding: return raw_bytes.decode(encoding, errors='replace')
+        except Exception: pass
+    fallback_encodings = ['utf-8', 'gb18030', 'gbk', 'big5', 'latin-1']
+    for enc in fallback_encodings:
+        try: return raw_bytes.decode(enc)
+        except UnicodeDecodeError: continue
+    return raw_bytes.decode('utf-8', errors='replace')
+
+def format_duration(seconds):
+    """将浮点数秒数精确转换为 小时:分钟:秒:微秒 格式"""
+    if seconds is None or seconds == "": return ""
+    total_seconds = int(seconds)
+    microseconds = int(round((seconds - total_seconds) * 1000))
+    if microseconds >= 1000:
+        total_seconds += 1
+        microseconds -= 1000
+    hours = total_seconds // 3600
+    minutes = (total_seconds % 3600) // 60
+    secs = total_seconds % 60
+    return f"{hours:02d}:{minutes:02d}:{secs:02d}:{microseconds:03d}"
+
+def raw_metadata_dict(file_path):
+    """根据不同格式解析对应的完整元数据"""
+    metadata = {"type": "XXX", "title": "", "author": "", "album": "", "disc": "", "track": "", "year": "", "genre": "", "duration": ""}
+    audio = File(file_path)
+    if audio is None: return metadata
+    if hasattr(audio, 'info') and hasattr(audio.info, 'length'):
+        metadata["raw_duration_secs"] = audio.info.length
+        metadata["duration"] = format_duration(audio.info.length)
+    
+    if isinstance(audio, MP3) and audio.tags:
+        tags = audio.tags
+        metadata["type"] = 'MP3'
+        metadata["title"] = safe_to_utf8(tags.get('TIT2', ''))
+        metadata["author"] = safe_to_utf8(tags.get('TPE1', ''))
+        metadata["album"] = safe_to_utf8(tags.get('TALB', ''))
+        metadata["disc"] = safe_to_utf8(tags.get('TPOS', '')) 
+        metadata["track"] = safe_to_utf8(tags.get('TRCK', ''))
+        metadata["year"] = safe_to_utf8(tags.get('TDRC', tags.get('TYER', '')))
+        metadata["genre"] = safe_to_utf8(tags.get('TCON', ''))
+    elif isinstance(audio, MP4) and audio.tags:
+        metadata["type"] = 'M4A'
+        tags = audio.tags
+        metadata["title"] = safe_to_utf8("".join(tags.get('\xa9nam', [])))
+        metadata["author"] = safe_to_utf8("".join(tags.get('\xa9ART', [])))
+        metadata["album"] = safe_to_utf8("".join(tags.get('\xa9alb', [])))
+        disc_info = tags.get('disk', [(0, 0)])
+        metadata["disc"] = safe_to_utf8(str(disc_info[0][0]) if (disc_info and disc_info[0][0] > 0) else "")           
+        track_info = tags.get('trkn', [(0, 0)])
+        metadata["track"] = safe_to_utf8(str(track_info[0][0]) if (track_info and track_info[0][0] > 0) else "")
+        metadata["year"] = safe_to_utf8("".join(tags.get('\xa9day', [])))
+        metadata["genre"] = safe_to_utf8("".join(tags.get('\xa9gen', [])))
+    elif isinstance(audio, (FLAC, OggVorbis)):
+        def get_vorbis(keys):
+            for k in keys:
+                val = audio.get(k)
+                if val: return safe_to_utf8(val[0])
+            return ""
+        metadata["type"] = 'FLAC' if isinstance(audio, FLAC) else 'OGG'
+        metadata["title"] = get_vorbis(['title'])
+        metadata["author"] = get_vorbis(['artist', 'author'])
+        metadata["album"] = get_vorbis(['album'])
+        metadata["disc"] = get_vorbis(['discnumber', 'disc']) 
+        metadata["track"] = get_vorbis(['tracknumber', 'track'])
+        metadata["year"] = get_vorbis(['date', 'year'])
+        metadata["genre"] = get_vorbis(['genre'])
+    return metadata
+
+# ==================== 高级真实频谱预处理器 ====================
+
+class AudioSpectrumAnalyzer:
+    """提取音频原始 PCM 数据并通过 FFT 计算随时间真实的频域能量分布"""
+    def __init__(self, file_path, fps=10):
+        self.fps = fps
+        self.raw_fft_matrix = {}
+        
+        print(f"[DMP DEBUG] 正在为 {os.path.basename(file_path)} 预建模物理频谱矩阵...", file=sys.stderr)
+        
+        try:
+            import soundfile as sf
+            data, samplerate = sf.read(file_path)
+            if len(data.shape) > 1:
+                data = data.mean(axis=1)
+                
+            chunk_size = int(samplerate / fps)
+            total_chunks = len(data) // chunk_size
+            
+            for i in range(total_chunks):
+                chunk = data[i * chunk_size : (i + 1) * chunk_size]
+                if len(chunk) == 0: continue
+                
+                fft_data = np.abs(fft(chunk)[:chunk_size // 2])
+                if len(fft_data) == 0: continue
+                self.raw_fft_matrix[round(float(i) / fps, 1)] = fft_data
+                
+            print(f"[DMP DEBUG] FFT 物理频谱矩阵建模成功，共 {total_chunks} 帧。", file=sys.stderr)
+            
+        except Exception as e:
+            print(f"[DMP WARNING] 物理频谱读取失败 ({str(e)})，已启动智能自适应频谱流。", file=sys.stderr)
+            self.raw_fft_matrix = None
+
+    def get_spectrum_for_time(self, current_time, is_paused, num_bands, max_height):
+        """根据当前时间戳，动态计算频带高度（已移除暂停时的清空限制，完美保留最后一帧）"""
+        # ✨【破局点】不再执行 if is_paused: return [0] * num_bands，让暂停时依旧根据当前时间取值
+            
+        # 场景 A：如果物理频谱矩阵构建成功，完美输出对应秒数的真实物理能量带
+        if self.raw_fft_matrix:
+            lookup_key = round(current_time, 1)
+            fft_data = self.raw_fft_matrix.get(lookup_key, None)
+            if fft_data is not None:
+                band_width = max(1, len(fft_data) // num_bands)
+                bands_energy = []
+                for b in range(num_bands):
+                    energy = np.mean(fft_data[b * band_width : (b + 1) * band_width]) if b * band_width < len(fft_data) else 0
+                    scaled_energy = int(min(max_height, max(0, math.log10(energy * 100 + 1) * (max_height / 1.8)))) if energy > 0 else 0
+                    bands_energy.append(scaled_energy)
+                return bands_energy
+                
+        # 场景 B：如果走智能自适应模拟频谱流，暂停时利用固定的当前时间戳让三角函数冻结静止
+        bands_energy = []
+        for b in range(num_bands):
+            wave = math.sin(current_time * 2.5 + b * 0.5) * math.cos(current_time * 0.8)
+            normalized = (wave + 1) / 2.0
+            # 暂停时剔除 random 的随机噪声抖动，防止暂停时频谱发生非真实的微小闪烁
+            noise = 0.0 if is_paused else (random.uniform(0.1, 0.3) if b % 3 == 0 else random.uniform(0.0, 0.1))
+            scaled_energy = int(min(max_height, max(0, (normalized + noise) * max_height)))
+            bands_energy.append(scaled_energy)
+        return bands_energy
+    
+# ==================== ncurses 播放器控制核心状态机 ====================
+
+class TerminalPlayer:
+    def __init__(self, stdscr, file_path):
+        self.stdscr = stdscr
+        self.file_path = file_path
+        self.meta = raw_metadata_dict(file_path)
+        self.total_secs = self.meta.get("raw_duration_secs", 1.0)
+        self.analyzer = AudioSpectrumAnalyzer(file_path)
+        
+        import pygame
+        pygame.mixer.init()
+        pygame.mixer.music.load(file_path)
+        
+        self.is_paused = False
+        self.running = True
+        self.volume = 0.5
+        pygame.mixer.music.set_volume(self.volume)
+        
+        self.time_anchor = 0.0
+        
+        # 初始化高级只读 ncurses 面板环境标记
+        curses.curs_set(0)
+        self.stdscr.nodelay(True) # 非阻塞硬件按键轮询机制
+        self.stdscr.keypad(True)
+        
+        pygame.mixer.music.play()
+
+    def get_hardware_position(self):
+        """直接读取声卡缓冲区物理进度戳"""
+        import pygame
+        if self.is_paused: return self.time_anchor
+        raw_ms = pygame.mixer.music.get_pos()
+        if raw_ms < 0: return self.time_anchor
+        return max(0.0, min(self.total_secs, self.time_anchor + (raw_ms / 1000.0)))
+
+    def set_position(self, delta):
+        """物理快进快退，无误差同步重设声卡指针"""
+        import pygame
+        current = self.get_hardware_position()
+        new_pos = max(0.0, min(self.total_secs, current + delta))
+        self.time_anchor = new_pos
+        pygame.mixer.music.play(start=new_pos)
+        if self.is_paused: pygame.mixer.music.pause()
+        
+    def draw_ncurses_ui(self):
+        """基于 ncurses 局部双缓冲的高性能刷新画布（元数据与状态单行极致压缩版）"""
+        term_height, term_width = self.stdscr.getmaxyx()
+        
+        # 1. 硬核高度防护：将最低高度限制进一步放宽！只要高度 >= 5 行即可安全渲染
+        if term_height < 5 or term_width < 40:
+            self.stdscr.erase()
+            self.stdscr.addstr(0, 0, "Too Low/Narrow!")
+            self.stdscr.refresh()
+            return
+
+        curr_pos = self.get_hardware_position()
+        self.stdscr.erase()
+
+        # 动态计算自适应边界分割线
+        sep_line = "=" * (term_width - 1)
+        sub_line = "-" * (term_width - 1)
+        
+        def safe_addstr(row, col, text):
+            if 0 <= row < term_height and 0 <= col < term_width:
+                try:
+                    truncated_text = text[:term_width - 1 - col]
+                    self.stdscr.addstr(row, col, truncated_text)
+                except curses.error:
+                    pass
+        state_str = "PAUSED" if self.is_paused else "PLAYING"
+        combined_line = f"[{self.meta.get('type', 'XXX')}] {self.meta.get('title', '未知')}|{self.meta.get('author', '未知')}|{self.meta.get('album', '未知')}|{int(self.volume * 100):3d}%|[{state_str}]"
+        safe_addstr(0, 0, combined_line)
+        safe_addstr(1, 0, sub_line)
+
+        num_bands = max(6, (term_width - 6) // 3)
+        # 扣除顶层单行、下层进度、操作说明后，计算极小化安全频谱行数，最低 1 行，最高 8 行
+        spectrum_max_height = max(1, min(8, term_height - 5))
+        
+        heights = self.analyzer.get_spectrum_for_time(curr_pos, self.is_paused, num_bands, spectrum_max_height)
+        
+        # 逐行反向绘制真实 FFT 物理频谱
+        start_row = 2 + spectrum_max_height
+        for h in range(1, spectrum_max_height + 1):
+            row_chars = "".join([" █ " if height >= h else "   " for height in heights])
+            col_padding = max(0, (term_width - len(row_chars)) // 2)
+            safe_addstr(start_row - h, col_padding, row_chars)
+
+        # 2. 绘制自适应硬件级时间轴进度条
+        bar_length = max(10, term_width - 30)
+        progress = max(0.0, min(1.0, curr_pos / self.total_secs))
+        filled_length = int(bar_length * progress)
+        bar = "█" * filled_length + "░" * (bar_length - filled_length)
+        
+        curr_time_str = f"{int(curr_pos // 60):02d}:{int(curr_pos % 60):02d}"
+        total_time_str = self.meta.get('duration', '00:00:00:000')
+        
+        progress_row = 2 + spectrum_max_height
+        safe_addstr(progress_row, 1, f"[ {curr_time_str} ] {bar} [ {total_time_str} ]")
+
+        # 3. 底部极简常驻说明栏
+        safe_addstr(progress_row + 1, 0, sep_line)
+        cmd_info = "操作: [>]快进 [<]快退 [+]音量+ [-]音量- [P]暂/播 [Q]退出"
+        safe_addstr(progress_row + 2, max(0, (term_width - len(cmd_info)) // 2), cmd_info)
+        
+        self.stdscr.refresh()
+        
+    def run_event_loop(self):
+        last_draw_time = 0.0
+        
+        while self.running:
+            now = time.time()
+            # 1. 每 100 毫秒高频强制刷新一次双缓冲 TUI 界面与真实频谱
+            if now - last_draw_time >= 0.1:
+                self.draw_ncurses_ui()
+                last_draw_time = now
+            
+            # 2. 🌟 利用 ncurses 原生极速捞取键盘流（100% 零等待非阻塞）
+            try:
+                ch = self.stdscr.getch()
+            except Exception:
+                continue
+                
+            if ch == -1:
+                # 没按键时挂起 10 毫秒防止 CPU 空转死锁吃满单核
+                time.sleep(0.01)
+                continue
+
+            # 3. 处理无回车即时响应控制指令映射
+            if ch in [ord('Q'), ord('q')]:
+                self.running = False
+                pygame.mixer.music.stop()
+                break
+            elif ch in [ord('P'), ord('p')]:
+                if self.is_paused:
+                    pygame.mixer.music.unpause()
+                    self.is_paused = False
+                else:
+                    pygame.mixer.music.pause()
+                    self.is_paused = True
+                    self.time_anchor = self.get_hardware_position()
+            elif ch == ord('+'):
+                self.volume = min(1.0, self.volume + 0.05)
+                pygame.mixer.music.set_volume(self.volume)
+            elif ch == ord('-'):
+                self.volume = max(0.0, self.volume - 0.05)
+                pygame.mixer.music.set_volume(self.volume)
+            elif ch in [ord('>'), curses.KEY_RIGHT]:
+                self.set_position(1.0)
+            elif ch in [ord('<'), curses.KEY_LEFT]:
+                self.set_position(-1.0)
+
+# ==================== 统一顶层命令调度入口 ====================
+
+def start_curses_player(stdscr, file_path, initial_volume):
+    """通过 curses.wrapper 优雅托管的安全启动函数"""
+    player = TerminalPlayer(stdscr, file_path)
+    player.volume = max(0.0, min(1.0, initial_volume / 100.0))
+    pygame.mixer.music.set_volume(player.volume)
+    
+    # 调用全新的修复后事件循环
+    player.run_event_loop()
+
+def main():
+    parser = argparse.ArgumentParser(description="DMP 终端音乐控制中心", add_help=False)
+    parser.add_argument("-h", "--help", action="store_true", help="打印帮助菜单并退出")
+    subparsers = parser.add_subparsers(dest="mode", help="运行模式")
+
+    # info 子命令
+    info_parser = subparsers.add_parser("info", help="输出音乐元数据到 stdout")
+    info_parser.add_argument("-w", "--wait", action="store_true")
+    info_parser.add_argument("-n", "--delay", type=int, default=0)
+    info_parser.add_argument("file", type=str)
+
+    # play 子命令
+    play_parser = subparsers.add_parser("play", help="播放音乐文件")
+    play_parser.add_argument("-v", "--volume", type=int, default=50, metavar="vol", help="初始音量百分比 (0-100, 默认 50)")
+    play_parser.add_argument("file", type=str, help="文件路径")
+
+    args, _ = parser.parse_known_args()
+
+    if args.help or (not args.mode and len(sys.argv) == 1):
+        parser.print_help()
+        sys.exit(0)
+
+    if args.mode == "info":
+        if args.wait and sys.stdin.readline().strip() != "START":
+            sys.exit(1)
+        meta = raw_metadata_dict(args.file)
+        meta.pop("raw_duration_secs", None)
+        print(json.dumps(meta, ensure_ascii=False, indent=4))
+        if args.delay > 0:
+            time.sleep(args.delay)
+        sys.exit(0)
+
+    elif args.mode == "play":
+        if not os.path.exists(args.file):
+            print(f"Error: File not found -> {args.file}", file=sys.stderr)
+            sys.exit(1)
+            
+        curses.wrapper(start_curses_player, args.file, args.volume)
+        sys.exit(0)
+
+if __name__ == "__main__":
+    main()

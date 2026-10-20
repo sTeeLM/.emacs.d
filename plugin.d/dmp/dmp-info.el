@@ -4,7 +4,7 @@
 (require 'dmp-msg)
 (require 'dmp-lisp)
 
-(defvar dmp-info-program-path "~/.emacs.d/plugin.d/dmp/bin/dmp-info"
+(defvar dmp-info-program-path "~/.emacs.d/plugin.d/dmp/bin/dmp-play"
   "dmp-info的路径")
 
 (defvar dmp-info-delay-sec 1
@@ -117,6 +117,7 @@
                          :buffer nil
                          :command (list
                                    dmp-info-program-path
+                                   "info"
                                    "-w"
                                    "-n"
                                    (format "%d" dmp-info-delay-sec)
@@ -219,7 +220,7 @@
           (dmp-table-set-entry-u-mark target)
           (dmp-table-trans-entry-u-U-mark target)
           (condition-case err
-              (setq output (shell-command-to-string (format "%s \"%s\"" dmp-info-program-path id)))
+              (setq output (shell-command-to-string (format "%s info \"%s\"" dmp-info-program-path id)))
             (error (dmp-log-warn "start info process on %s failed %s"
                                  id (error-message-string err))))
           (if output

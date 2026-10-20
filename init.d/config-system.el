@@ -54,8 +54,8 @@
 (setq sentence-end "\\([。！？]\\|……\\|[.?!][]\"')}]*\\($\\|[ \t]\\)\\)[ \t\n]*")
 (setq sentence-end-double-space nil)
 
-;;可以递归的使用 minibuffer
-(setq enable-recursive-minibuffers t)
+;;不可以递归的使用 minibuffer
+(setq enable-recursive-minibuffers nil)
 
 ;;防止页面滚动时跳动， scroll-margin 3 可以在靠近屏幕边沿3行时就开始滚动，可以很好的看到上下文。
 (setq scroll-margin 3 scroll-conservatively 10000)
@@ -166,5 +166,9 @@
   (when (file-directory-p default-directory)
     (add-to-list 'load-path default-directory)
     (normal-top-level-add-subdirs-to-load-path)))
+
+;; 关闭一些警告
+(with-eval-after-load 'warnings
+  (add-to-list 'warning-suppress-types '(undo discard-info)))
 
 (provide 'config-system)
