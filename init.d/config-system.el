@@ -171,4 +171,7 @@
 (with-eval-after-load 'warnings
   (add-to-list 'warning-suppress-types '(undo discard-info)))
 
+;; 展示buffer的时候，遵守display-buffer-alist的设置
+(setq switch-to-buffer-obey-display-actions t)
+
 (provide 'config-system)

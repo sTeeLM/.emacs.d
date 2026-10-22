@@ -116,7 +116,7 @@
                          :name "dmp-info"
                          :buffer nil
                          :command (list
-                                   dmp-info-program-path
+                                   (expand-file-name dmp-info-program-path)
                                    "info"
                                    "-w"
                                    "-n"
@@ -178,7 +178,7 @@
   ;; 等待所有进程退出
   (let ((wait-cnt 0))
     (while (and dmp-info-update-process-alist (< wait-cnt 5))
-      (sleep-for 1)
+      (sit-for 0.05)
       (setq wait-cnt (1+ wait-cnt)))))
 
 (defun dmp-info-cancel-all ()
@@ -220,7 +220,9 @@
           (dmp-table-set-entry-u-mark target)
           (dmp-table-trans-entry-u-U-mark target)
           (condition-case err
-              (setq output (shell-command-to-string (format "%s info \"%s\"" dmp-info-program-path id)))
+              (setq output (shell-command-to-string (format "%s info '%s'"
+                                                            (expand-file-name dmp-info-program-path)
+                                                            (expand-file-name id))))
             (error (dmp-log-warn "start info process on %s failed %s"
                                  id (error-message-string err))))
           (if output

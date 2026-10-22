@@ -167,7 +167,7 @@
       (if (get-buffer-window real-buffer-name)
           (delete-window (get-buffer-window real-buffer-name))
         (progn
-          (display-buffer-in-side-window (get-buffer real-buffer-name) '(side bottom))
+          (display-buffer-in-side-window (get-buffer real-buffer-name) '((side . bottom)))
           (select-window (get-buffer-window real-buffer-name) 'visible))))))
 
 ;; python在toggle-mini-shell由于TERMINFO的问题，不能自动补全，我们特殊处理
@@ -180,7 +180,7 @@
       (if (get-buffer-window real-buffer-name)
           (delete-window (get-buffer-window real-buffer-name))
         (progn
-          (display-buffer-in-side-window (get-buffer real-buffer-name) '(side bottom))
+          (display-buffer-in-side-window (get-buffer real-buffer-name) '((side . bottom)))
           (select-window (get-buffer-window real-buffer-name) 'visible))))))
 
 
@@ -217,7 +217,7 @@
       (if (get-buffer-window buffer-name)
           (delete-window (get-buffer-window buffer-name))
         (progn
-          (display-buffer-in-side-window (get-buffer buffer-name) '(side bottom))
+          (display-buffer-in-side-window (get-buffer buffer-name) '((side . bottom)))
           (select-window (get-buffer-window buffer-name) 'visible))))))
 
 (defun inferior-emacs-lisp-quit-function (process event)
@@ -235,6 +235,21 @@
 
 (add-hook 'inferior-emacs-lisp-mode-hook 'my-inferior-emacs-lisp-mode-fun)
 (global-set-key  (kbd "<f2>") 'toggle-elisp-mini-shell)
+
+;; 设置display-buffer-alist 确保小窗始终是小窗
+(defun my-mini-shell-buffer-p (buffer-name _action)
+  (or
+   (string= "*bash-mini-shell*" buffer-name)
+   (string= "*elisp-mini-shell*" buffer-name)
+   (string= "*python-mini-shell*" buffer-name)
+   (string= "*clisp-mini-shell*" buffer-name)))
+
+(add-to-list 'display-buffer-alist
+             '(my-mini-shell-buffer-p
+               (display-buffer-in-side-window)
+               (side . bottom)
+               (window-height . 15)
+               (slot . 0)))
 
 ;; 快速打开*scratch* 和 *Message*
 (global-set-key  (kbd "<f6>") 'scratch-buffer) 
@@ -266,20 +281,31 @@
                      ac-source-emacs-lisp-features
                      ac-source-words-in-same-mode-buffers)))
 
+(defun my-get-gcc-include-paths ()
+  "执行 GCC 命令并返回一个包含所有标准库搜索路径的字符串列表（List）。"
+  (let* ((cmd "echo \"\" | gcc -v -x c++ -E - 2>&1")
+         (output (shell-command-to-string cmd))
+         (lines (split-string output "\n"))
+         (paths nil)
+         (collect nil))
+    (dolist (line lines)
+      (setq line (string-trim line))
+      (cond
+       ((string-match-p "#include <\\.\\.\\.> search starts here:" line)
+        (setq collect t))
+       ((string-match-p "End of search list\\." line)
+        (setq collect nil))
+       (collect
+        (when (not (string-empty-p line))
+          (push line paths)))))
+    (nreverse paths)))
+
 (defun my-auto-complete-c-setup ()
   (require 'auto-complete-c-headers)
   (auto-complete-mode 1)
   (setq ac-sources '(ac-source-words-in-same-mode-buffers ac-source-c-headers))
   (setq ac-clang-flags (mapcar(lambda (item)(concat "-I" item))
-                              (split-string
-;; echo "" | gcc -v -x c++ -E -
-"/opt/local/include/gcc14/c++/
-/opt/local/include/gcc14/c++//aarch64-apple-darwin24
-/opt/local/include/gcc14/c++//backward
-/opt/local/lib/gcc14/gcc/aarch64-apple-darwin24/14.2.0/include
-/opt/local/lib/gcc14/gcc/aarch64-apple-darwin24/14.2.0/include-fixed
-/Library/Developer/CommandLineTools/SDKs/MacOSX15.sdk/usr/include
-/Library/Developer/CommandLineTools/SDKs/MacOSX15.sdk/System/Library/Frameworks"))))
+                              (my-get-gcc-include-paths))))
 
 (defun my-auto-complete-css-setup ()
   (auto-complete-mode 1)

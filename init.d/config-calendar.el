@@ -365,12 +365,19 @@ The footer is rendered based on the SOURCES."
     (calfw-cal-create-source-from-ical-url "其他" "https://ical.madcat.cc/calanders/michael/044b81cb-7f8d-15b7-9127-48ef1353150b/" "#D07669" "michael")
     (calfw-cal-create-source-from-ical-url "美国节日" "https://calendars.icloud.com/holidays/us_en-us.ics/" "#ff00ff")
     (calfw-cal-create-source-from-ical-url "中国节日" "https://calendars.icloud.com/holidays/cn_zh.ics/" "#0000cc")
-    )))
+    ))
+  (calfw-refresh-calendar-buffer nil))
 
 ;; 进入emacs的时候，默认显示日历
 (setq initial-buffer-choice
       (lambda () (cal)
         (get-buffer "*cfw-calendar*")))
+
+;; 总是全屏展示
+(add-to-list 'display-buffer-alist
+             '("*cfw-calendar*"
+                (display-buffer-full-frame)))
+             
 
   
 ;;Calendar模式支持各种方式来更改当前日期

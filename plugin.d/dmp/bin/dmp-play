@@ -189,6 +189,8 @@ class TerminalPlayer:
         pygame.mixer.music.set_volume(self.volume)
         
         self.time_anchor = 0.0
+        self.play_start_sys_time = 0.0  # 当前段落物理开始播放时的真实系统时间
+        self.pause_start_sys_time = 0.0 # 触发暂停时的系统时间
         
         # 初始化高级只读 ncurses 面板环境标记
         curses.curs_set(0)
@@ -196,24 +198,30 @@ class TerminalPlayer:
         self.stdscr.keypad(True)
         
         pygame.mixer.music.play()
+        self.play_start_sys_time = time.time()
 
     def get_hardware_position(self):
         """直接读取声卡缓冲区物理进度戳"""
-        import pygame
-        if self.is_paused: return self.time_anchor
-        raw_ms = pygame.mixer.music.get_pos()
-        if raw_ms < 0: return self.time_anchor
-        return max(0.0, min(self.total_secs, self.time_anchor + (raw_ms / 1000.0)))
+        if self.is_paused:
+            return self.time_anchor
+        
+        # 实时计算：当前时间 = 起点锚点 + (当前系统时间 - 物理开始播放时的系统时间)
+        elapsed = time.time() - self.play_start_sys_time
+        return max(0.0, min(self.total_secs, self.time_anchor + elapsed))
 
     def set_position(self, delta):
         """物理快进快退，无误差同步重设声卡指针"""
-        import pygame
+
         current = self.get_hardware_position()
         new_pos = max(0.0, min(self.total_secs, current + delta))
         self.time_anchor = new_pos
         pygame.mixer.music.play(start=new_pos)
-        if self.is_paused: pygame.mixer.music.pause()
-        
+        self.play_start_sys_time = time.time()
+        if self.is_paused: 
+            pygame.mixer.music.pause()
+            # 如果在暂停状态下快进快退，把暂停起点同步对齐到当前，防止恢复时时钟错乱
+            self.pause_start_sys_time = self.play_start_sys_time
+
     def draw_ncurses_ui(self):
         """基于 ncurses 局部双缓冲的高性能刷新画布（元数据与状态单行极致压缩版）"""
         term_height, term_width = self.stdscr.getmaxyx()
@@ -258,7 +266,9 @@ class TerminalPlayer:
             safe_addstr(start_row - h, col_padding, row_chars)
 
         # 2. 绘制自适应硬件级时间轴进度条
-        bar_length = max(10, term_width - 30)
+
+        time_text_padding = 35 
+        bar_length = max(10, term_width - time_text_padding)
         progress = max(0.0, min(1.0, curr_pos / self.total_secs))
         filled_length = int(bar_length * progress)
         bar = "█" * filled_length + "░" * (bar_length - filled_length)
@@ -267,12 +277,20 @@ class TerminalPlayer:
         total_time_str = self.meta.get('duration', '00:00:00:000')
         
         progress_row = 2 + spectrum_max_height
-        safe_addstr(progress_row, 1, f"[ {curr_time_str} ] {bar} [ {total_time_str} ]")
+        # 显式截断进度条字符串，严防末尾字符溢出导致 curses 自动换行
+        progress_string = f"[ {curr_time_str} ] {bar} [ {total_time_str} ]"
+        safe_addstr(progress_row, 1, progress_string[:term_width - 2])
 
         # 3. 底部极简常驻说明栏
-        safe_addstr(progress_row + 1, 0, sep_line)
-        cmd_info = "操作: [>]快进 [<]快退 [+]音量+ [-]音量- [P]暂/播 [Q]退出"
-        safe_addstr(progress_row + 2, max(0, (term_width - len(cmd_info)) // 2), cmd_info)
+        # 下分割线同样做安全截断防护
+        safe_addstr(progress_row + 1, 0, sep_line[:term_width - 1])
+        
+        cmd_info = "操作: [>]快进 [<]快退 [+]音量+ [-]音量- [p]暂/播 [q]退出"
+
+        # 核心修正：由于包含中文全角字符，计算视觉宽度时，中文需按 2 列计算
+        visual_width = sum(2 if ord(c) > 127 else 1 for c in cmd_info)
+        cmd_col = max(0, (term_width - visual_width) // 2)
+        safe_addstr(progress_row + 2, cmd_col, cmd_info)
         
         self.stdscr.refresh()
         
@@ -281,12 +299,18 @@ class TerminalPlayer:
         
         while self.running:
             now = time.time()
+
+            # 声卡空闲且没有暂停，说明播放完了
+            if not pygame.mixer.music.get_busy() and not self.is_paused:
+                self.running = False
+                break
+            
             # 1. 每 100 毫秒高频强制刷新一次双缓冲 TUI 界面与真实频谱
             if now - last_draw_time >= 0.1:
                 self.draw_ncurses_ui()
                 last_draw_time = now
             
-            # 2. 🌟 利用 ncurses 原生极速捞取键盘流（100% 零等待非阻塞）
+            # 2. 利用 ncurses 原生极速捞取键盘流（100% 零等待非阻塞）
             try:
                 ch = self.stdscr.getch()
             except Exception:
@@ -298,18 +322,24 @@ class TerminalPlayer:
                 continue
 
             # 3. 处理无回车即时响应控制指令映射
-            if ch in [ord('Q'), ord('q')]:
+            if ch in [ord('q')]:
                 self.running = False
                 pygame.mixer.music.stop()
                 break
-            elif ch in [ord('P'), ord('p')]:
+            elif ch in [ord('p')]:
                 if self.is_paused:
-                    pygame.mixer.music.unpause()
+                    # 【恢复播放逻辑：改用 play 销毁重建流，完美对齐硬件时钟】
+                    # 不再使用有硬件延迟的 unpause()
+                    pygame.mixer.music.play(start=self.time_anchor)
+                    self.play_start_sys_time = time.time()
                     self.is_paused = False
                 else:
+                    # 【暂停播放逻辑】
+                    # 1. 锁定当前这一刻计算出来的绝对精准播放进度
+                    self.time_anchor = self.get_hardware_position()
+                    # 2. 物理暂停声卡声音输出，切换全局状态
                     pygame.mixer.music.pause()
                     self.is_paused = True
-                    self.time_anchor = self.get_hardware_position()
             elif ch == ord('+'):
                 self.volume = min(1.0, self.volume + 0.05)
                 pygame.mixer.music.set_volume(self.volume)
@@ -345,6 +375,7 @@ def main():
 
     # play 子命令
     play_parser = subparsers.add_parser("play", help="播放音乐文件")
+    play_parser.add_argument("-w", "--wait", action="store_true")
     play_parser.add_argument("-v", "--volume", type=int, default=50, metavar="vol", help="初始音量百分比 (0-100, 默认 50)")
     play_parser.add_argument("file", type=str, help="文件路径")
 
@@ -365,6 +396,8 @@ def main():
         sys.exit(0)
 
     elif args.mode == "play":
+        if args.wait and sys.stdin.readline().strip() != "START":
+            sys.exit(1)        
         if not os.path.exists(args.file):
             print(f"Error: File not found -> {args.file}", file=sys.stderr)
             sys.exit(1)

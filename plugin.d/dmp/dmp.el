@@ -173,9 +173,10 @@
 (defun dmp-table-volume-up()
   "声音增大"
   (interactive)
+  (message "dmp-table-volume-up")
   (dmp-player-volume-up))
 
-(defun dmp-table-volume-up()
+(defun dmp-table-volume-down()
   "声音减少"
   (interactive)
   (dmp-player-volume-down))
@@ -190,6 +191,16 @@
   (interactive)
   (dmp-player-track-prev))
 
+(defun dmp-table-seek-forward ()
+  "快进"
+  (interactive)
+  (dmp-player-seek-forward))
+
+(defun dmp-table-seek-backward ()
+  "后退"
+  (interactive)
+  (dmp-player-seek-backward))  
+
 (defun dmp-table-toggle-in-player ()
   "toggle是否在player中 P => ' ' or ' ' => P"
   (interactive)
@@ -199,7 +210,7 @@
       (dmp-table-toggle-entry-P-mark (assoc id dmp-table-entries-alist 'string=))
       (dmp-table-update-objects (list id))
       (setq player-list (seq-filter 'dmp-table-entry-filter-P-mark dmp-table-entries-alist)))
-    (dmp-player-set-playlist (mapcar 'car player-list))))
+    (dmp-player-set-playlist (dmp-table-sort-by player-list))))
 
 (defun dmp-table-mark ()
   "设置标记 *"
@@ -268,7 +279,7 @@
       (setq update-list (seq-keep 'dmp-table-trans-entry-*-P-mark dmp-table-entries-alist))
       (setq player-list (seq-filter 'dmp-table-entry-filter-P-mark dmp-table-entries-alist))
       (dmp-table-update-objects update-list))
-    (dmp-player-set-playlist (mapcar 'car player-list))))
+    (dmp-player-set-playlist (dmp-table-sort-by player-list))))
 
 
 (defun dmp-table-mark-remove-player ()
@@ -279,7 +290,7 @@
       (setq update-list (seq-keep 'dmp-table-trans-entry-*-uP-mark dmp-table-entries-alist))
       (setq player-list (seq-filter 'dmp-table-entry-filter-P-mark dmp-table-entries-alist))
       (dmp-table-update-objects update-list))
-    (dmp-player-set-playlist (mapcar 'car player-list))))
+    (dmp-player-set-playlist (dmp-table-sort-by player-list))))
 
 (defun dmp-table-excute-delete ()
   "D => delete"
@@ -296,7 +307,29 @@
   (unless dmp-table-entries-mutex
     (setq dmp-table-entries-mutex (make-mutex "dmp-table-entries-mutex"))))
 
-;;;;;; mark: *|P|D|U
+(defun dmp-table-sort-by (entry-list)
+  "根据vtable的 sort-by, 对entry-list进行排序并返回，
+   假定entry-list是dmp-table-entries-alist 或其中一个子集"
+  (let ((ret-list entry-list))
+    (dolist (key (vtable-sort-by dmp-vtable-instance))
+      (setq ret-list (seq-sort 
+                      (lambda (e1 e2)
+                        (let* ((data1 (cadr e1))
+                               (data2 (cadr e2))
+                               (index (car key))
+                               (value1 (aref data1 index))
+                               (value2 (aref data2 index)))
+                          (if (equal index 7)
+                              ;;曲目输出数字
+                              (if (eq (cdr key) 'ascend)
+                                  (< (string-to-number value1) (string-to-number value2))
+                                (< (string-to-value value1) (string-to-value value2)))
+                            (if (eq (cdr key) 'ascend)
+                                (string< value1 value2)
+                              (string< value1 value2))))) ret-list)))
+    ret-list))
+
+;;;;;; mark: *|P|D|U|B
 (defun dmp-table-set-entry-*-mark (entry)
   "设置某一个条目的 * mark"
   (let ((mark (aref (cadr entry) 1 )))
@@ -423,6 +456,16 @@
     (when (equal (aref mark 4) ?\B)
       (setf (aref mark 4) ?\s)
       (car entry))))
+
+(defun dmp-table-set-entry-play-flag (entry)
+  "设置一个enntry的play-flag"
+  (setf (aref (cadr entry) 0 ) "=>")
+  (car entry))
+
+(defun dmp-table-clear-entry-play-flag (entry)
+  "设置一个enntry的play-flag"
+  (setf (aref (cadr entry) 0 ) "  ")
+  (car entry))
 
 (defun dmp-table-entry-filter-*-mark (entry)
   "如果某个条目有* mark 返回，否则返回nil"
@@ -613,7 +656,6 @@
 
 (defun dmp-table-update-objects (ids)
   "根据id更新表格objects, 此时(vtable-objects)中有而 dmp-table-entries-alist有"
-  (dmp-log-debug "dmp-table-update-objects %d items" (length ids))
   (when ids
     (let ((new-objects (dmp-table-generate-objects ids))
           (old-object) (new-object))
@@ -710,6 +752,9 @@
 (defun dmp-save-config ()
   "保存配置文件"
   (setf (alist-get 'table-list-sort-key dmp-config-alist) (vtable-sort-by dmp-vtable-instance))
+  (setf (alist-get 'player-volume dmp-config-alist) (dmp-player-get-volume))
+  (setf (alist-get 'player-current-song dmp-config-alist) (dmp-player-current-song))
+  (setf (alist-get 'player-loop-style dmp-config-alist) (dmp-player-get-loop-style))
   (condition-case err
       (progn
         (dmp-lisp-save dmp-config-filename dmp-config-alist t t)
@@ -730,7 +775,7 @@
           (with-mutex dmp-table-entries-mutex
             (setq player-list (seq-filter
                                'dmp-table-entry-filter-P-mark dmp-table-entries-alist)))
-          (dmp-player-set-playlist (mapcar 'car player-list)))))
+          (dmp-player-set-playlist (dmp-table-sort-by player-list)))))
     (pop-to-buffer buffer)))
 
 
@@ -758,16 +803,18 @@
 
 (define-derived-mode dmp-table-mode special-mode "DMP Music Mode"
   "DMP table interface major mode"
-
-  (define-key dmp-table-mode-map  (kbd "SPC") 'dmp-table-play-pause)
-  (define-key dmp-table-mode-map  "s"  'dmp-table-stop)
+  (buffer-disable-undo)
+  (define-key dmp-table-mode-map  "p" 'dmp-table-play-pause)
+  (define-key dmp-table-mode-map  "q"  'dmp-table-stop)
   (define-key dmp-table-mode-map  "t"  'dmp-table-toggle-loop-style)
   (define-key dmp-table-mode-map  "+"  'dmp-table-volume-up)
   (define-key dmp-table-mode-map  "-"  'dmp-table-volume-down)
-  (define-key dmp-table-mode-map  ">"  'dmp-table-track-next)
-  (define-key dmp-table-mode-map  "<"  'dmp-table-track-prev)
+  (define-key dmp-table-mode-map  (kbd "C-x >")  'dmp-table-track-next)
+  (define-key dmp-table-mode-map  (kbd "C-x <")  'dmp-table-track-prev)
+  (define-key dmp-table-mode-map  ">"  'dmp-table-seek-forward)
+  (define-key dmp-table-mode-map  "<"  'dmp-table-seek-backward)  
   (define-key dmp-table-mode-map  (kbd "RET") 'dmp-table-play-current)
-  (define-key dmp-table-mode-map  "p"  'dmp-table-toggle-in-player)
+  (define-key dmp-table-mode-map  "P"  'dmp-table-toggle-in-player)
   (define-key dmp-table-mode-map  "*"  'dmp-table-mark)
   (define-key dmp-table-mode-map  "u"  'dmp-table-unmark)
   (define-key dmp-table-mode-map  "U"  'dmp-table-unmark-all)

@@ -141,11 +141,10 @@
 
 (setq ibuffer-saved-filter-groups
       (quote (("default"
-               ("Dired"    (mode          . dired-mode))    ; Filter by mode
+               ("Dired"    (mode  . dired-mode))    ; Filter by mode
                ("Music"    (or
-                            (mode . emms-playlist-mode)
-                            (mode . emms-mark-mode)
-                            (mode . emms-browser-mode)))
+                            (mode . dmp-player-mode)
+                            (mode . dmp-table-mod)))
                ("Mail"     (or                                  ; Or multiple!
                             (mode . mew-mbox-mode)
                             (mode . mew-summary-mode)

@@ -1,57 +1,296 @@
 ;; -*- lexical-binding: t; -*-
 ;; DMP播放器模块
 
-(defvar dmp-player-alist nil
-  "待播放的歌曲列表"
-  )
+(defconst dmp-player-buffer-name "*DMP Player*"
+  "播放器buffer名称")
 
-(defun dmp-player-init ()
-  "player初始化"
-  nil
-  )
+(defvar dmp-player-program-path "~/.emacs.d/plugin.d/dmp/bin/dmp-play"
+  "dmp-player的路径")
 
-(defun dmp-player-cleanup ()
-  "player清除"
-  nil
-  )
+(defvar dmp-player-vector nil
+  "待播放的歌曲列表")
 
-(defun dmp-player-set-playlist (list)
-  "设置播放列表"
-  (dmp-log-debug "set new playlist %s" list))
+(defvar dmp-player-current 0
+  "当前播放dmp-player-vector中的歌曲的index")
 
-(defun dmp-player-play-oneshot (id)
-  "播放特定乐曲"
-  nil)
+;; 单次顺序/Play in Order       '(once order)
+;; 单次随机/Shuffle Once        '(once shuffle)
+;; 循环顺序/Repeat All in Order '(repeat order)
+;; 循环随机/Repeat Shuffle      '(repeat shuffle)
+(defvar dmp-player-loop-style-index 0 
+  "播放方式")
+
+(defconst dmp-player-loop-style  '[(once order)
+                                   (once shuffle)
+                                   (repeat order)
+                                   (repeat shuffle)])
+
+(defvar dmp-player-continue-after-process-quit nil
+  "如果为t, 在进程退出之后，重新启动一个播放器")
+
+(defvar dmp-player-process nil
+  "播放器进程")
+
+(defvar dmp-player-mutex nil
+  "保护播放器相关元数据的mutex, 注意：先hold dmp-player-mutex 再hold dmp-table-entries-mutex")
+
+(defvar dmp-player-volume 50
+  "播放器音量")  
 
 (defun dmp-player-play-pause ()
-  "播放、暂停当前歌单"
-  nil)
+  "播放、暂停当前歌单，如果播放器没有启动，则启动之，否则暂停"
+  (interactive)
+  (with-mutex dmp-player-mutex
+    (if dmp-player-process
+        (process-send-string dmp-player-process "p")
+      (let ((id (dmp-player-current-song)))
+        (when id
+          (setq dmp-player-continue-after-process-quit t)
+          (setq dmp-player-process (dmp-player-process-spawn id dmp-player-volume))))
+      )))
 
 (defun dmp-player-stop ()
-  "停止播放"
-  nil)
+  "停止播放，发送Q命令"
+  (interactive)
+  (with-mutex dmp-player-mutex
+    (when dmp-player-process
+      (setq dmp-player-continue-after-process-quit nil)
+      (process-send-string dmp-player-process "q"))))
 
 (defun dmp-player-toggle-loop-style ()
   "切换循环方式"
-  nil)
+  (interactive)
+  (setq dmp-player-loop-style-index
+        (% (+ 1 dmp-player-loop-style-index)
+           (length dmp-player-loop-style))))
 
 (defun dmp-player-volume-up ()
-  "提高音量"
-  nil)
+  "提高音量，发送+命令"
+  (interactive)
+  (when dmp-player-process
+    (setq dmp-player-volume (+ dmp-player-volume 5))
+    (when (>= dmp-player-volume 100 )
+      (setq dmp-player-volume 100))
+    (process-send-string dmp-player-process "+")))
 
 (defun dmp-player-volume-down ()
-  "提高音量"
-  nil)
+  "降低音量，发送-命令"
+  (interactive)
+  (when dmp-player-process
+    (setq dmp-player-volume (- dmp-player-volume 5))
+    (when (<= dmp-player-volume 0 )
+      (setq dmp-player-volume 0))    
+    (process-send-string dmp-player-process "-")))
+
 
 (defun dmp-player-track-prev()
-  "下一首歌"
-  nil)
-
-(defun dmp-player-track-next()
   "上一首歌"
   nil)
 
+(defun dmp-player-track-next()
+  "下一首歌"
+  nil)
+
+(defun dmp-player-seek-forward ()
+  "快进"
+  (interactive)
+  (with-mutex dmp-player-mutex
+    (when dmp-player-process
+      (process-send-string dmp-player-process ">"))))
 
 
+(defun dmp-player-seek-backward ()
+  "回退"
+  (interactive)
+  (with-mutex dmp-player-mutex
+    (when dmp-player-process
+      (process-send-string dmp-player-process "<"))))
+
+
+;;;;;;;;;;;;;;;;;;;;;;;;;私有函数;;;;;;;;;;;;;;;;;;;;;;;;;;
+
+(require 'vterm)
+
+(define-derived-mode dmp-player-mode vterm-mode "DMP Player"
+  "DMP 音乐播放器专属的只读终端主模式，继承自 vterm-mode。"
+  
+  ;; 强行隐藏光标和行号，让 Buffer 看起来像一个纯粹的 GUI 播放器面板
+  (setq-local cursor-type nil)
+  (when (fboundp 'display-line-numbers-mode)
+    (display-line-numbers-mode -1))
+
+  ;; 这些key绑定需要和播放器完全一致
+  (define-key dmp-player-mode-map  "+"  'dmp-player-volume-up)
+  (define-key dmp-player-mode-map  "-"  'dmp-player-volume-down)
+  (define-key dmp-player-mode-map  ">"  'dmp-player-seek-forward)
+  (define-key dmp-player-mode-map  "q"  'dmp-player-stop)
+  (define-key dmp-player-mode-map  "p"  'dmp-player-play-pause)
+  
+  (define-key dmp-player-mode-map  "t"  'dmp-player-toggle-loop-style)
+  
+  ;; 拦截任何来自 Emacs 的普通文本输入，防止键盘误触打乱 Python 的 ncurses 画布
+  (setq-local vterm-keymap-exception-list nil)
+  
+)
+
+(defun dmp-player-mark-play (id &optional set-mark)
+  "设置或者清除=>标记"
+  (let ((entry (assoc id dmp-table-entries-alist)))
+    (when entry
+      (if set-mark
+          (dmp-table-set-entry-play-flag entry)
+        (dmp-table-clear-entry-play-flag entry))
+      (dmp-table-update-objects (list id)))))
+
+(defun dmp-player-process-quit (process event)
+  "播放器进程退出"
+  (dmp-log-info "player process quit %s" event)
+  (with-mutex dmp-player-mutex
+    (with-mutex dmp-table-entries-mutex
+      (let* ((player-buffer (process-buffer process))
+             (win (get-buffer-window player-buffer))
+             (target (dmp-process-get process "target")))
+    
+        (dmp-player-mark-play target)
+        
+        (when win
+          ;; 如果窗口正显示在底边栏，安全地将其销毁，顶端窗口绝对不会受影响
+          (quit-window t win)))      
+      (setq dmp-player-process nil))
+    (when dmp-player-continue-after-process-quit
+      (let ((next-song (dmp-player-next-song)))
+        (when next-song
+          (setq dmp-player-process (dmp-player-process-spawn next-song dmp-player-volume)))))))
+
+(defun dmp-player-process-spawn (song-path &optional volume)
+  "在专属的 dmp-player-mode 缓冲区中启动紧凑型 ncurses 播放器。"
+  (let* ((vol (or volume 50))
+         (player-buffer (get-buffer-create dmp-player-buffer-name))
+         (vterm-shell (format "%s play -w -v %d %s" ;; 覆盖vterm-shell 的定义
+                              (expand-file-name dmp-info-program-path)
+                              vol
+                              (shell-quote-argument (expand-file-name song-path))))
+         (vterm-kill-buffer-on-exit nil)
+         (process (get-buffer-process player-buffer)))
+
+    (with-current-buffer player-buffer
+      (unless (eq major-mode 'dmp-player-mode)
+        (dmp-player-mode)
+        (setq process (get-buffer-process player-buffer))
+        (set-process-sentinel process 'dmp-player-process-quit)
+        (setq-local kill-buffer-hook nil)
+        (with-mutex dmp-table-entries-mutex ;; 设置=>标记
+          (dmp-player-mark-play song-path t))
+        (dmp-process-set process "target" song-path)
+        (process-send-string process "START\n")
+        (display-buffer-in-side-window player-buffer '((side . bottom) (window-height . 15) (slot . 0)))))
+    process))
+
+(defun dmp-player-init ()
+  "player初始化"
+  (unless dmp-player-mutex
+    (setq dmp-player-mutex (make-mutex "dmp-player-mutex")))
+  (setq dmp-player-process nil)
+  (setq dmp-player-current 0)
+  (setq dmp-player-volume (alist-get 'player-volume dmp-config-alist))
+  (setq dmp-player-circle (alist-get 'player-circle dmp-config-alist))
+  (setq dmp-player-random (alist-get 'player-random dmp-config-alist))
+  (setq dmp-player-continue-after-process-quit nil))
+
+
+(defun dmp-player-cleanup ()
+  "player清除"
+  (setq dmp-player-mutex nil)
+  (setq dmp-player-current 0)
+  (setq dmp-player-process nil)
+  (setq dmp-player-continue-after-process-quit nil)
+  (setq dmp-player-vector nil))
+
+(defun dmp-player-set-playlist (play-list)
+  "设置歌单"
+  (when play-list
+    (with-mutex dmp-player-mutex
+      (let ((is-order (cadr (aref dmp-player-loop-style dmp-player-loop-style-index)) )
+            (current-song (dmp-player-current-song)))
+        (setq dmp-player-vector (vconcat  (mapcar 'car play-list)))
+        (when (eq is-order 'shuffle)
+          (setq dmp-player-vector (sort (copy-sequence dmp-player-vector)
+                                        (lambda (_a _b) (zerop (random 2))))))
+        ;; 让歌曲播放顺序符合直觉：在歌单前增加歌曲，不应改变当前的播放顺序
+        (setq dmp-player-current (dmp-player-song-to-index current-song))
+        (message "dmp-player-current %s"  dmp-player-current)
+        (dmp-log-debug "dmp-player-set-playlist [%d/%d] %s"
+                       dmp-player-current (length dmp-player-vector) dmp-player-vector)))))
+
+  
+(defun dmp-player-play-oneshot (id)
+  "停止歌单，播放特定乐曲"
+  (dmp-log-info "dmp-player-play-oneshot %s" id)
+  (with-mutex dmp-player-mutex
+    (when dmp-player-process
+      (setq dmp-player-continue-after-process-quit nil)
+      (process-send-string dmp-player-process "q")
+      ;; 等待buffer 被kill
+      (let ((buffer (get-buffer dmp-player-buffer-name)))
+        (when buffer
+          (while (buffer-live-p buffer)
+            (sit-for 0.05)))))
+    (setq dmp-player-process (dmp-player-process-spawn id dmp-player-volume))))
+
+(defun dmp-player-get-volume ()
+  "返回volume"
+  dmp-player-volume)
+
+(defun dmp-player-current-song ()
+  "返回当前歌单的当前歌曲，歌单为空则返回nil"
+  (if (and (> (length dmp-player-vector) 0)
+           (< dmp-player-current (length dmp-player-vector)))
+      (aref dmp-player-vector dmp-player-current)
+    (progn
+      (if (equal 0 (length dmp-player-vector))
+          (message "Empty playlist!")
+        (setq dmp-player-current 0))
+      nil)))
+
+(defun dmp-player-prev-song ()
+  "返回当前歌单上一首歌曲，歌单为空，或者在非循环模式下到了头，则返回nil
+   该函数同时设置dmp-player-current"
+  (when (> (length dmp-player-vector) 0)
+    (let ((is-repeat  (car (aref dmp-player-loop-style dmp-player-loop-style-index)) ))
+      (if (eq 'repeat is-repeat)
+          (progn
+            (setq dmp-player-current
+                  (% (+ (- (length  dmp-player-vector) 1) dmp-player-current)
+                     (length dmp-player-vector)))
+            (aref dmp-player-vector dmp-player-current))
+        (when (>= dmp-player-current 1)
+          (setq dmp-player-current (- dmp-player-current 1))
+          (aref dmp-player-vector dmp-player-current))))))
+
+(defun dmp-player-next-song ()
+  "返回当前歌单下一首歌曲，歌单为空，或者在非循环模式下到了结尾，则返回nil
+   该函数同时设置dmp-player-current"
+  (when (> (length dmp-player-vector) 0)
+    (let ((is-repeat  (car (aref dmp-player-loop-style dmp-player-loop-style-index)) ))
+      (if (eq 'repeat is-repeat)
+          (progn
+            (setq dmp-player-current
+                  (% (+ 1 dmp-player-current) (length dmp-player-vector)))
+            (aref dmp-player-vector dmp-player-current))
+        (when (< dmp-player-current (- (length dmp-player-vector) 1))
+          (setq dmp-player-current (+ dmp-player-current 1))
+          (aref dmp-player-vector dmp-player-current))))))
+
+(defun dmp-player-song-to-index (song)
+  "返回song 在歌单中的下标，如果歌单为空，找不到，则返回0"
+  (let ((ret))
+    (setq ret (seq-position dmp-player-vector song))
+    (unless ret
+      (setq ret 0))
+    ret))
+
+(defun dmp-player-get-loop-style ()
+  "获取循环模式"
+  dmp-player-loop-style-index)
 
 (provide 'dmp-player)
