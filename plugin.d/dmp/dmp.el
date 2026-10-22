@@ -168,7 +168,11 @@
 (defun dmp-table-toggle-loop-style ()
   "切换播放方式：单次顺序/单次随机/循环顺序/循环随机"
   (interactive)
-  (dmp-player-toggle-loop-style))
+  (let ((player-list))
+    (dmp-player-toggle-loop-style)
+    (with-mutex dmp-table-entries-mutex
+      (setq player-list (seq-filter 'dmp-table-entry-filter-P-mark dmp-table-entries-alist)))
+    (dmp-player-set-playlist (dmp-table-sort-by player-list))))
 
 (defun dmp-table-volume-up()
   "声音增大"
@@ -753,7 +757,7 @@
   "保存配置文件"
   (setf (alist-get 'table-list-sort-key dmp-config-alist) (vtable-sort-by dmp-vtable-instance))
   (setf (alist-get 'player-volume dmp-config-alist) (dmp-player-get-volume))
-  (setf (alist-get 'player-current-song dmp-config-alist) (dmp-player-current-song))
+  (setf (alist-get 'player-last-song dmp-config-alist) (dmp-player-current-song))
   (setf (alist-get 'player-loop-style dmp-config-alist) (dmp-player-get-loop-style))
   (condition-case err
       (progn
