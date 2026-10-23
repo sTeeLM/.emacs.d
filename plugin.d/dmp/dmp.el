@@ -824,12 +824,13 @@
       (if (get-buffer-window table-buffer 'visible)
           (when player-buffer
             (let ((player-win (get-buffer-window player-buffer 'visible )))
-              (unless player-win
+              (when (and player-buffer (not player-win))
                 (display-buffer player-buffer))))
        ;; 如果*DMP Music*窗口看不见，隐藏播放器窗口
-        (let ((player-win (get-buffer-window player-buffer 'visible)))
-          (when player-win
-            (quit-window nil player-win)))))))
+        (when player-buffer
+          (let ((player-win (get-buffer-window player-buffer 'visible)))
+            (when player-win
+              (quit-window nil player-win))))))))
 
 (define-derived-mode dmp-table-mode special-mode "DMP Music Mode"
   "DMP table interface major mode"

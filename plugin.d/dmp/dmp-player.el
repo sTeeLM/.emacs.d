@@ -69,7 +69,7 @@
   ;; 拦截任何来自 Emacs 的普通文本输入，防止键盘误触打乱 Python 的 ncurses 画布
   (setq-local vterm-keymap-exception-list nil)
 
-  (setq mode-name '(:eval dmp-player-toggle-loop-status)))
+  (setq mode-name '("DMP Player" (:eval (format " [%s]" dmp-player-toggle-loop-status)))))
 
 
 (defun dmp-player-play-pause ()
