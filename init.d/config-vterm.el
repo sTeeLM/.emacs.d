@@ -1,5 +1,7 @@
 ;; -*- lexical-binding: t; -*-
 (require 'vterm)
+(require 'vterm-toggle)
+
 
 ;; 显示完整路径
 (setq vterm-buffer-name-string "vterm %s")
@@ -33,6 +35,9 @@
 (add-to-list 'vterm-eval-cmds '("scratch" scratch-buffer))
 
 (add-to-list 'vterm-eval-cmds '("find-files" vterm-batch-find-files))
+
+;; 快速打开vterm
+(global-set-key  (kbd "<f19>") 'vterm-toggle) 
 
 (provide 'config-vterm)
 

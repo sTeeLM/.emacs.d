@@ -258,10 +258,7 @@
   (interactive)
   (switch-to-buffer (messages-buffer)))
 
-(global-set-key  (kbd "C-x <f6>") 'create-message-buffer) 
-
-;;; magit: A Git Porcelain inside Emacs
-
+(global-set-key  (kbd "<f7>") 'create-message-buffer) 
 
 ;;; auto-complete
 (require 'auto-complete)
