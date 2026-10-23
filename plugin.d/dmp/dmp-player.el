@@ -269,10 +269,13 @@
 
   
 (defun dmp-player-play-oneshot (id)
-  "停止歌单，播放特定乐曲"
+  "停止歌单，播放特定乐曲，如果在P项目上单次播放，就把所在P项目设为当前song, 实现了快速回绕歌单"
   (dmp-log-info "dmp-player-play-oneshot %s" id)
   (dmp-player-stop)
   (with-mutex dmp-player-mutex
+    ;; 如果在P项目上单次播放，就把所在P项目设为当前song, 实现了快速回绕歌单
+    (when (seq-position dmp-player-vector id)
+      (setq dmp-player-current (dmp-player-song-to-index id)))
     (setq dmp-player-process (dmp-player-process-spawn id dmp-player-volume))))
 
 (defun dmp-player-get-volume ()
