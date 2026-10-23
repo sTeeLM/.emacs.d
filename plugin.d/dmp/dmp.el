@@ -21,15 +21,15 @@
   "* 条目使用的face")
 
 (defface dmp-P-face
-  '((t (:inherit normal :foreground "yellow")))
+  '((t (:inherit normal :foreground "green")))
   "P 条目使用的face")
 
 (defface dmp-U-face
-  '((t (:inherit normal :foreground "blue")))
+  '((t (:inherit normal :foreground "#FEF08A")))
   "U 条目使用的face")
 
 (defface dmp-u-face
-  '((t (:inherit normal :foreground "blue")))
+  '((t (:inherit normal :foreground "#D97706")))
   "u 条目使用的face")
 
 (defface dmp-D-face
@@ -39,7 +39,6 @@
 (defface dmp-B-face
   '((t (:inherit normal :foreground "#FF3456")))
   "B 条目使用的face")
-
 
 
 ;; 硬盘元数据格式
@@ -309,7 +308,8 @@
 
 (defun dmp-table-init()
   (unless dmp-table-entries-mutex
-    (setq dmp-table-entries-mutex (make-mutex "dmp-table-entries-mutex"))))
+    (setq dmp-table-entries-mutex (make-mutex "dmp-table-entries-mutex")))
+  (add-hook 'window-state-change-functions #'dmp-window-state-change-monitor))
 
 (defun dmp-table-sort-by (entry-list)
   "根据vtable的 sort-by, 对entry-list进行排序并返回，
@@ -668,6 +668,14 @@
         (setq new-object (assoc id new-objects 'string=))
         (vtable-update-object dmp-vtable-instance new-object old-object)))))
 
+(defun dmp-table-goto-object (id)
+  "跳转到特定的id"
+  (let ((target (assoc id (vtable-objects dmp-vtable-instance) 'string=)))
+    (when target
+      (with-current-buffer (get-buffer dmp-table-buffer-name)
+        (vtable-goto-table dmp-vtable-instance)
+        (vtable-goto-object target)))))
+
 (defun dmp-table-set-object-face (entry face-to-set)
   "将条目设置特定的face"
   (let* ((id (car entry))
@@ -791,19 +799,37 @@
   (dmp-info-cleanup)
   (setq dmp-table-entries-mutex nil)
   (setq dmp-table-entries-alist nil)
-  (setq dmp-vtable-instance nil))
+  (setq dmp-vtable-instance nil)
+  (remove-hook 'window-state-change-functions 'dmp-window-state-change-moniton))
 
-(defun dmp-prevent-duplicate-music-window ()
-  "让全局只有一个*Music* 窗口"
-  (let* ((target-buffer-name dmp-table-buffer-name)
-         (target-buf (get-buffer target-buffer-name)))
-    (when (and target-buf (buffer-live-p target-buf))
-      (let ((music-windows (get-buffer-window-list target-buf nil t)))
-        (when (> (length music-windows) 1)
-          (dolist (win music-windows)
-            (unless (eq win (selected-window))
-              (set-window-buffer win (other-buffer target-buf)))))))))
+(defun dmp-table-configuration-change ()
+  "让全局只有一个*DMP Music*窗口"
+  (let ((table-buffer (get-buffer dmp-table-buffer-name)))
+       (when (and table-buffer (buffer-live-p table-buffer))
+         ;; 只有一个*DMP Music*窗口
+         (let ((table-wins (get-buffer-window-list table-buffer nil t)))
+           (when (> (length table-wins) 1)
+             (dolist (win table-wins)
+               (unless (eq win (selected-window))
+                 (set-window-buffer win (other-buffer table-buffer)))))))))
 
+(defun dmp-window-state-change-monitor (window)
+  "当*DMP Music*窗口显示的时候，也显示播放器窗口
+   当*DMP Music*窗口隐藏的时候，也隐藏播放器窗口"
+  (let ((table-buffer (get-buffer dmp-table-buffer-name))
+        (player-buffer (get-buffer dmp-player-buffer-name)))
+
+    ;; 如果*DMP Music*窗口看不见，显示播放器
+    (when (and table-buffer (buffer-live-p table-buffer))
+      (if (get-buffer-window table-buffer 'visible)
+          (when player-buffer
+            (let ((player-win (get-buffer-window player-buffer 'visible )))
+              (unless player-win
+                (display-buffer player-buffer))))
+       ;; 如果*DMP Music*窗口看不见，隐藏播放器窗口
+        (let ((player-win (get-buffer-window player-buffer 'visible)))
+          (when player-win
+            (quit-window nil player-win)))))))
 
 (define-derived-mode dmp-table-mode special-mode "DMP Music Mode"
   "DMP table interface major mode"
@@ -813,8 +839,8 @@
   (define-key dmp-table-mode-map  "t"  'dmp-table-toggle-loop-style)
   (define-key dmp-table-mode-map  "+"  'dmp-table-volume-up)
   (define-key dmp-table-mode-map  "-"  'dmp-table-volume-down)
-  (define-key dmp-table-mode-map  (kbd "C-x >")  'dmp-table-track-next)
-  (define-key dmp-table-mode-map  (kbd "C-x <")  'dmp-table-track-prev)
+  (define-key dmp-table-mode-map  "n"  'dmp-table-track-next)
+  (define-key dmp-table-mode-map  (kbd "M-n")  'dmp-table-track-prev)
   (define-key dmp-table-mode-map  ">"  'dmp-table-seek-forward)
   (define-key dmp-table-mode-map  "<"  'dmp-table-seek-backward)  
   (define-key dmp-table-mode-map  (kbd "RET") 'dmp-table-play-current)
@@ -843,6 +869,6 @@
   (dmp-player-init)
   (dmp-table-reload)
   (add-hook 'kill-buffer-hook #'dmp-table-clean nil t)
-  (add-hook 'window-configuration-change-hook #'dmp-prevent-duplicate-music-window nil t))
-
+  (add-hook 'window-configuration-change-hook #'dmp-table-configuration-change nil t))
+ 
 (provide 'dmp)

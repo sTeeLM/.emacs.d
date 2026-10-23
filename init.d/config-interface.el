@@ -144,7 +144,7 @@
                ("Dired"    (mode  . dired-mode))    ; Filter by mode
                ("Music"    (or
                             (mode . dmp-player-mode)
-                            (mode . dmp-table-mod)))
+                            (mode . dmp-table-mode)))
                ("Mail"     (or                                  ; Or multiple!
                             (mode . mew-mbox-mode)
                             (mode . mew-summary-mode)

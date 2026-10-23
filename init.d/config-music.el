@@ -1,32 +1,19 @@
 ;;音乐播放
-(require 'emms-setup)
-(emms-all)
 
-;; 默认播放器，信息解析器的设置
-(setq emms-player-list '(emms-player-mplayer))
-(setq emms-info-functions '(emms-info-native))
+;; 使用自研的DMP
+(add-to-list 'load-path "~/.emacs.d/plugin.d/dmp")
 
-;; 默认buffer名称
-(setq emms-playlist-buffer-name "*Music*")
+(require 'dmp)
 
-;; history
-;;(emms-history-load)
+;; 设置配置文件路径
+(setq dmp-config-filename "~/.emacs.d/dmp/dmp-conf.el")
 
-;; 异步装载info
-(setq emms-info-asynchronously t) 
+;; 设置媒体库文件路径
+(setq dmp-playlist-filename "~/.emacs.d/dmp/playlist.el")
 
-(setq emms-source-playlist-default-format 'm3u)
-
-(setq emms-playlist-default-major-mode 'emms-mark-mode)
-
-(setq emms-show-format "NP: %s")
-
-
-(defun emm ()
+(defun dmp ()
   "播放音乐"
   (interactive)
-  (emms)
-  (emms-playlist-clear)
-  (emms-add-playlist "~/.emacs.d/emms.m3u"))
+  (dmp-table-open-buffer))
 
-(provide 'music)
+(provide 'config-music)

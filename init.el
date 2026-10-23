@@ -33,6 +33,9 @@
 ;;日历设置
 (require 'config-calendar)
 
+;;音乐设置
+(require 'config-music)
+
 ;;编程设置
 (require 'config-programing)
 
@@ -53,4 +56,5 @@
 
 ;;字体设置
 (require 'config-font) 
+
 
