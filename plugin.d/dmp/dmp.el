@@ -374,10 +374,12 @@
 (defun dmp-table-excute-delete ()
   "D => delete"
   (interactive)
-  (let ((delete-list))
+  (let ((delete-list)(player-list))
     (with-mutex dmp-table-entries-mutex
       (setq delete-list (seq-filter 'dmp-table-entry-filter-D-mark dmp-table-entries-alist))
+      (setq player-list (seq-filter 'dmp-table-entry-filter-P-mark dmp-table-entries-alist))
       (dmp-table-remove-entries (mapcar 'car delete-list))
+      (dmp-player-set-playlist (dmp-table-sort-by player-list))
       (dmp-table-remove-objects (mapcar 'car delete-list)))))
 
 ;;;;;;;;;;;;;私有函数
