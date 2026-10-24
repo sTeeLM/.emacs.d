@@ -21,7 +21,7 @@
   "* 条目使用的face")
 
 (defface dmp-P-face
-  '((t (:inherit normal :foreground "green")))
+  '((t (:inherit normal :foreground "#A5D6A7")))
   "P 条目使用的face")
 
 (defface dmp-U-face
@@ -163,6 +163,13 @@
     (when id
       (dmp-player-play-oneshot id))))
 
+(defun dmp-table-goto-player-current ()
+  "跳到歌单中正在播放的歌曲"
+  (interactive)
+  (let ((current-song (dmp-player-current-song)))
+    (when current-song
+      (message "%s" (aref (car (alist-get current-song dmp-table-entries-alist)) 3))
+      (dmp-table-goto-object current-song))))
 
 (defun dmp-table-toggle-loop-style ()
   "切换播放方式：单次顺序/单次随机/循环顺序/循环随机"
@@ -176,7 +183,6 @@
 (defun dmp-table-volume-up()
   "声音增大"
   (interactive)
-  (message "dmp-table-volume-up")
   (dmp-player-volume-up))
 
 (defun dmp-table-volume-down()
@@ -829,7 +835,7 @@
                     (:name "标志" :width 5)
                     (:name "类型" :width 5)
                     (:name "标题" :width 40)
-                    (:name "作者" :width 40)
+                    (:name "歌者" :width 40)
                     (:name "专辑" :width 40)
                     (:name "CD#"  :width 5)
                     (:name "曲目" :width 5)
@@ -950,7 +956,8 @@
   (define-key dmp-table-mode-map  "<"  'dmp-table-seek-backward)  
   (define-key dmp-table-mode-map  (kbd "RET") 'dmp-table-play-current)
   (define-key dmp-table-mode-map  "P"  'dmp-table-toggle-in-player)
-
+  (define-key dmp-table-mode-map  (kbd "SPC")  'dmp-table-goto-player-current)
+  
   ;; 选择歌单
   (define-key dmp-table-mode-map  "*"  'dmp-table-mark)
   (define-key dmp-table-mode-map  "ma" 'dmp-table-match-album-and-mark)

@@ -342,13 +342,17 @@ class TerminalPlayer:
 
         # 渲染对称右半部分：右侧窗口获取剩余 50% 空间
         right_start_col = left_window_width + 2
-        safe_addstr(0, right_start_col, "--- AUDIO METADATA ---")
-        safe_addstr(2, right_start_col, f"TITLE:  {self.meta.get('title', '未知')}")
-        safe_addstr(4, right_start_col, f"ARTIST: {self.meta.get('author', '未知')}")
-        safe_addstr(6, right_start_col, f"ALBUM:  {self.meta.get('album', '未知')}")
-        safe_addstr(8, right_start_col, f"TRACK:  {self.meta.get('track', '未知')}")
-        safe_addstr(10, right_start_col, f"YEAR:   {self.meta.get('year', '未知')}")
-        safe_addstr(12, right_start_col, f"GENRE:  {self.meta.get('genre', '未知')}")
+        safe_addstr(1, right_start_col,  f"标题:   {self.meta.get('title') or '未知'}")
+        safe_addstr(2, right_start_col, "-" * (left_window_width - 1))
+        safe_addstr(3, right_start_col,  f"歌者:   {self.meta.get('author') or '未知'}")
+        safe_addstr(4, right_start_col, "-" * (left_window_width - 1))
+        safe_addstr(5, right_start_col,  f"专辑:   {self.meta.get('album') or '未知'}")
+        safe_addstr(6, right_start_col, "-" * (left_window_width - 1))
+        safe_addstr(7, right_start_col,  f"曲目:   {self.meta.get('track') or '未知'}")
+        safe_addstr(8, right_start_col, "-" * (left_window_width - 1))
+        safe_addstr(9, right_start_col,  f"年代:   {self.meta.get('year') or '未知'}")
+        safe_addstr(10, right_start_col, "-" * (left_window_width - 1))
+        safe_addstr(11, right_start_col,  f"类型:   {self.meta.get('genre') or '未知'}")
             
         self.stdscr.refresh()
         

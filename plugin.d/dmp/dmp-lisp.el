@@ -1,7 +1,7 @@
 ;; -*- lexical-binding: t; -*-
 ;; DMP 库函数
 
-(defvar dmp-lisp-max-length 20000000
+(defvar dmp-lisp-max-length 200000000
   "默认元数据最大长度")
 
 (defun dmp-process-get (proc key)

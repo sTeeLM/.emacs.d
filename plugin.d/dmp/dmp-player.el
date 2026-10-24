@@ -168,7 +168,9 @@
 
 (defun dmp-player-process-quit (process event)
   "播放器进程退出"
-  (dmp-log-info "player process quit %s" event)
+  (dmp-log-info "player process quit reason '%s' of code %d"
+                (process-status process)
+                (process-exit-status process))
   (with-mutex dmp-player-mutex
     (with-mutex dmp-table-entries-mutex
       (let* ((player-buffer (process-buffer process))

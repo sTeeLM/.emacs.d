@@ -19,8 +19,7 @@
 (defun my-vterm-mode-fun ()
   (turn-off-auto-fill)
   (setq vterm-timer-delay nil)
-  (define-key vterm-mode-map (kbd "C-c C-SPC") #'toggle-input-method)
-  (message "USE VTERM!"))
+  (define-key vterm-mode-map (kbd "C-c C-SPC") #'toggle-input-method))
 
 (add-hook 'vterm-mode-hook 'my-vterm-mode-fun)
 
