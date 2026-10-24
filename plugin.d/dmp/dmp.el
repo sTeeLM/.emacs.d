@@ -233,6 +233,65 @@
       (setq update-list (seq-keep 'dmp-table-set-entry-*-mark dmp-table-entries-alist))
       (dmp-table-update-objects update-list))))
 
+
+(defun dmp-table-match-album-and-mark (regexp)
+  "设置*，根据专辑"
+  (interactive "MMark Album: ")
+  (let ((update-list))
+    (with-mutex dmp-table-entries-mutex
+      (setq update-list (dmp-table-mark-by t 5 regexp dmp-table-entries-alist))
+      (message "Mark %d items" (length update-list))
+      (dmp-table-update-objects update-list))))
+
+  
+(defun dmp-table-match-album-and-unmark (regexp)
+  "删除*，根据专辑"
+  (interactive "MUnmark Album: ")
+  (let ((update-list))
+    (with-mutex dmp-table-entries-mutex
+      (setq update-list (dmp-table-mark-by nil 5 regexp dmp-table-entries-alist))
+      (message "Unmark %d items" (length update-list))
+      (dmp-table-update-objects update-list))))
+
+
+(defun dmp-table-match-title-and-mark (regexp)
+  "设置*，根据标题"
+  (interactive "MMark Title: ")
+  (let ((update-list))
+    (with-mutex dmp-table-entries-mutex
+      (setq update-list (dmp-table-mark-by t 3 regexp dmp-table-entries-alist))
+      (message "Mark %d items" (length update-list))
+      (dmp-table-update-objects update-list))))
+
+0000(defun dmp-table-match-title-and-unmark (regexp)
+  "删除*，根据标题"
+  (interactive "MUnmark Title: ")
+  (let ((update-list))
+    (with-mutex dmp-table-entries-mutex
+      (setq update-list (dmp-table-mark-by nil 3 regexp dmp-table-entries-alist))
+      (message "Unmark %d items" (length update-list))
+      (dmp-table-update-objects update-list))))
+
+
+(defun dmp-table-match-author-and-mark (regexp)
+  "设置*，根据作者"
+  (interactive "MMark Author: ")
+  (let ((update-list))
+    (with-mutex dmp-table-entries-mutex
+      (setq update-list (dmp-table-mark-by t 4 regexp dmp-table-entries-alist))
+      (message "Mark %d items" (length update-list))
+      (dmp-table-update-objects update-list))))
+
+(defun dmp-table-match-author-and-unmark (regexp)
+   "删除*，根据作者"
+  (interactive "MUnmark Author: ")
+  (let ((update-list))
+    (with-mutex dmp-table-entries-mutex
+      (setq update-list (dmp-table-mark-by nil 4 regexp dmp-table-entries-alist))
+      (message "Mark %d items" (length update-list))
+      (dmp-table-update-objects update-list))))
+
+
 (defun dmp-table-unmark ()
   "清除标记 * D"
   (interactive)
@@ -261,8 +320,17 @@
   (with-mutex dmp-table-entries-mutex
     (let ((update-list))
       (setq update-list (seq-keep 'dmp-table-trans-entry-*-D-mark dmp-table-entries-alist))
-      (dmp-table-update-objects udpate-list))))
+      (dmp-table-update-objects update-list))))
 
+(defun dmp-table-mark-to-update ()
+  "* => u"
+  (interactive)
+  (let ((update-list))
+    (with-mutex dmp-table-entries-mutex
+      (setq update-list (seq-keep 'dmp-table-trans-entry-*-u-mark dmp-table-entries-alist))
+      (dmp-table-update-objects update-list))
+    (when update-list
+      (dmp-info-start-update-process))))
 
 (defun dmp-table-mark-remove-delete ()
   "* D => ' '"
@@ -340,6 +408,19 @@
                                 (string< value1 value2)
                               (string< value1 value2))))) ret-list)))
     ret-list))
+
+(defun dmp-table-mark-by (mark column regexp alist)
+  "根据column 选择特定列，根据regexp 正则匹配，根据 mark 决定添加*还是删除*"
+  (if mark
+      (seq-keep 'dmp-table-set-entry-*-mark
+                (seq-keep (lambda (entry)
+                            (when (string-match-p regexp (aref (cadr entry) column))
+                              entry)) alist))
+      (seq-keep 'dmp-table-clear-entry-*-mark
+                (seq-keep (lambda (entry)
+                            (when (string-match-p regexp (aref (cadr entry) column))
+                              entry)) alist))))
+    
 
 ;;;;;; mark: *|P|D|U|B
 (defun dmp-table-set-entry-*-mark (entry)
@@ -460,6 +541,14 @@
     (when (and (equal (aref mark 0) ?*) (equal (aref mark 1) ?P))
       (setf (aref mark 0) ?\s)
       (setf (aref mark 1) ?\s)
+      (car entry))))
+
+(defun dmp-table-trans-entry-*-u-mark (entry)
+  "将某个条目的*=>u"
+  (let ((mark (aref (cadr entry) 1 )))
+    (when (equal (aref mark 0) ?*)
+      (setf (aref mark 0) ?\s)
+      (setf (aref mark 3) ?u)
       (car entry))))
 
 (defun dmp-table-clear-entry-B-mark (entry)
@@ -714,8 +803,6 @@
                      (cond
                       ((dmp-table-entry-filter-*-mark entry)
                        (dmp-table-set-object-face entry 'dmp-*-face))
-                      ((dmp-table-entry-filter-P-mark entry)
-                       (dmp-table-set-object-face entry 'dmp-P-face))
                       ((dmp-table-entry-filter-U-mark entry)
                        (dmp-table-set-object-face entry 'dmp-U-face))
                       ((dmp-table-entry-filter-u-mark entry)
@@ -724,6 +811,8 @@
                        (dmp-table-set-object-face entry 'dmp-D-face))
                       ((dmp-table-entry-filter-B-mark entry)
                        (dmp-table-set-object-face entry 'dmp-B-face))
+                      ((dmp-table-entry-filter-P-mark entry)
+                       (dmp-table-set-object-face entry 'dmp-P-face))
                       (t (dmp-table-set-object-face entry 'dmp-normal-face)))) ret-list)))
     ret-list))
         
@@ -862,15 +951,22 @@
 
   ;; 选择歌单
   (define-key dmp-table-mode-map  "*"  'dmp-table-mark)
-  (define-key dmp-table-mode-map  "ma" 'dmp-table-mark-all)
-  (define-key dmp-table-mode-map  "md" 'dmp-table-mark-to-delete)
+  (define-key dmp-table-mode-map  "ma" 'dmp-table-match-album-and-mark)
+  (define-key dmp-table-mode-map  "mt" 'dmp-table-match-title-and-mark)
+  (define-key dmp-table-mode-map  "mu" 'dmp-table-match-author-and-mark)
+  (define-key dmp-table-mode-map  (kbd "C-u ma") 'dmp-table-match-album-and-unmark)
+  (define-key dmp-table-mode-map  (kbd "C-u mt") 'dmp-table-match-title-and-unmark)
+  (define-key dmp-table-mode-map  (kbd "C-u mu") 'dmp-table-match-author-and-unmark)
+  (define-key dmp-table-mode-map  "mA" 'dmp-table-mark-all)
+  (define-key dmp-table-mode-map  "mD" 'dmp-table-mark-to-delete)
+  (define-key dmp-table-mode-map  "mG" 'dmp-table-mark-to-update)
+  (define-key dmp-table-mode-map  (kbd "C-u md") 'dmp-table-mark-remove-delete)
   (define-key dmp-table-mode-map  "mp" 'dmp-table-mark-to-add-player)
+  (define-key dmp-table-mode-map  (kbd "C-u mp") 'dmp-table-mark-remove-player)
   (define-key dmp-table-mode-map  "u"  'dmp-table-unmark)
   (define-key dmp-table-mode-map  "U"  'dmp-table-unmark-all)
-  (define-key dmp-table-mode-map  (kbd "C-u md") 'dmp-table-mark-remove-delete)
   (define-key dmp-table-mode-map  "d"  'dmp-table-mark-delete)
   (define-key dmp-table-mode-map  "x"  'dmp-table-excute-delete)
-  (define-key dmp-table-mode-map  (kbd "C-u mp") 'dmp-table-mark-remove-player)
   (define-key dmp-table-mode-map  "g"  'dmp-table-refresh)
   (define-key dmp-table-mode-map  "af"  'dmp-table-add-file)
   (define-key dmp-table-mode-map  "ad"  'dmp-table-add-directory)

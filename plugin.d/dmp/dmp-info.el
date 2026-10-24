@@ -220,6 +220,7 @@
               (seq-keep 'dmp-table-clear-entry-U-mark dmp-table-entries-alist))))
       (dmp-table-update-objects update-list))))
 
+
 (defun dmp-info-start-batch(&optional force)
   "对待更新条目做u标记，启动批量更新，如果force为nil，对于元数据有效的条目，跳过"
   (dmp-log-info "dmp-info-start-batch force = %s" force)
