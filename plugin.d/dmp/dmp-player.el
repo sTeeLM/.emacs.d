@@ -192,9 +192,12 @@
   "在专属的 dmp-player-mode 缓冲区中启动紧凑型 ncurses 播放器。"
   (let* ((vol (or volume 50))
          (player-buffer (get-buffer-create dmp-player-buffer-name))
-         (vterm-shell (format "%s play -w -v %d %s" ;; 覆盖vterm-shell 的定义
+         (vterm-shell (format "%s play -w -v %d  %s  %s" ;; 覆盖vterm-shell 的定义
                               (expand-file-name dmp-info-program-path)
                               vol
+                              (if dmp-info-cache-directory
+                                  (format " -c %s "  (shell-quote-argument (expand-file-name dmp-info-cache-directory)))
+                                "")
                               (shell-quote-argument (expand-file-name song-path))))
          (vterm-kill-buffer-on-exit nil)
          (process (get-buffer-process player-buffer)))
