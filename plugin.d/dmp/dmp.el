@@ -225,6 +225,14 @@
           (dmp-table-update-objects (list id)))
         (next-line)))))
 
+(defun dmp-table-mark-all ()
+  "全部设置标记 *"
+  (interactive)
+  (let ((update-list))
+    (with-mutex dmp-table-entries-mutex
+      (setq update-list (seq-keep 'dmp-table-set-entry-*-mark dmp-table-entries-alist))
+      (dmp-table-update-objects update-list))))
+
 (defun dmp-table-unmark ()
   "清除标记 * D"
   (interactive)
@@ -327,7 +335,7 @@
                               ;;曲目输出数字
                               (if (eq (cdr key) 'ascend)
                                   (< (string-to-number value1) (string-to-number value2))
-                                (< (string-to-value value1) (string-to-value value2)))
+                                (< (string-to-number value1) (string-to-number value2)))
                             (if (eq (cdr key) 'ascend)
                                 (string< value1 value2)
                               (string< value1 value2))))) ret-list)))
@@ -743,7 +751,11 @@
          
          :getter (lambda (object index table)
                    (if (equal 7 index) ;;曲目输出数字
-                       (string-to-number (aref (cadr object) index))
+                       (let ((old-str (aref (cadr object) index)) (new-str))
+                         (setq new-str  (format "%5d" (string-to-number old-str)))
+                         (add-text-properties 0 (length new-str)
+                                              (text-properties-at 0 old-str) new-str)
+                         new-str)
                      (aref (cadr object) index)))
          
          :separator-width 1
@@ -835,6 +847,7 @@
 (define-derived-mode dmp-table-mode special-mode "DMP Music Mode"
   "DMP table interface major mode"
   (buffer-disable-undo)
+  ;; 播放器相关
   (define-key dmp-table-mode-map  "p" 'dmp-table-play-pause)
   (define-key dmp-table-mode-map  "q"  'dmp-table-stop)
   (define-key dmp-table-mode-map  "t"  'dmp-table-toggle-loop-style)
@@ -846,23 +859,29 @@
   (define-key dmp-table-mode-map  "<"  'dmp-table-seek-backward)  
   (define-key dmp-table-mode-map  (kbd "RET") 'dmp-table-play-current)
   (define-key dmp-table-mode-map  "P"  'dmp-table-toggle-in-player)
+
+  ;; 选择歌单
   (define-key dmp-table-mode-map  "*"  'dmp-table-mark)
+  (define-key dmp-table-mode-map  "ma" 'dmp-table-mark-all)
+  (define-key dmp-table-mode-map  "md" 'dmp-table-mark-to-delete)
+  (define-key dmp-table-mode-map  "mp" 'dmp-table-mark-to-add-player)
   (define-key dmp-table-mode-map  "u"  'dmp-table-unmark)
   (define-key dmp-table-mode-map  "U"  'dmp-table-unmark-all)
-  (define-key dmp-table-mode-map  "md" 'dmp-table-mark-to-delete)
   (define-key dmp-table-mode-map  (kbd "C-u md") 'dmp-table-mark-remove-delete)
   (define-key dmp-table-mode-map  "d"  'dmp-table-mark-delete)
   (define-key dmp-table-mode-map  "x"  'dmp-table-excute-delete)
-  (define-key dmp-table-mode-map  "mp" 'dmp-table-mark-to-add-player)
   (define-key dmp-table-mode-map  (kbd "C-u mp") 'dmp-table-mark-remove-player)
   (define-key dmp-table-mode-map  "g"  'dmp-table-refresh)
+  (define-key dmp-table-mode-map  "af"  'dmp-table-add-file)
+  (define-key dmp-table-mode-map  "ad"  'dmp-table-add-directory)
+
+  ;; 元数据升级
   (define-key dmp-table-mode-map  (kbd "C-x G") 'dmp-table-rebuild-all-info)
   (define-key dmp-table-mode-map  (kbd "C-u C-x G") 'dmp-table-rebuild-all-info-force)
   (define-key dmp-table-mode-map  (kbd "C-x C") 'dmp-table-cancel-rebuild-info)
   (define-key dmp-table-mode-map  "G"  'dmp-table-rebuild-info)
-  (define-key dmp-table-mode-map  "af"  'dmp-table-add-file)
-  (define-key dmp-table-mode-map  "ad"  'dmp-table-add-directory)
   (define-key dmp-table-mode-map  (kbd "C-x S") 'dmp-table-save)
+
   (setq  dmp-table-entries-alist nil)
   (dmp-load-config)
   (dmp-table-init)
