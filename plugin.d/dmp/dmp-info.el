@@ -292,10 +292,10 @@
                                  id (error-message-string err))))
           (dmp-log-info "info process exited with %d stdout:\n%s" (car output) (nth 1 output))
           (when (> (length (nth 2 output) ) 0)
-            (dmp-log-warn "stderr on target %s:\n%s" id (nth 2 output))
+            (dmp-log-warn "stderr on target %s:\n%s" id (nth 2 output)))
           (if (equal 0 (car output))
               (dmp-info-update-target 'success target (nth 1 output))
-            (dmp-info-update-target 'failed target))))))))
+            (dmp-info-update-target 'failed target)))))))
 
 (provide 'dmp-info)
 
