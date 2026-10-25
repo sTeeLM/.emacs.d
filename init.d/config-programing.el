@@ -74,7 +74,7 @@
 (add-hook 'c-ts-mode-hook 'my-mode-auto-pair-setup)
 (add-hook 'c++-ts-mode-hook 'my-mode-auto-pair-setup)
 (add-hook 'python-ts-mode-hook 'my-mode-auto-pair-setup)
-(add-hook 'emacs-lisp-modE-hook 'my-mode-auto-pair-setup)
+(add-hook 'emacs-lisp-mode-hook 'my-mode-auto-pair-setup)
 
 ;;设置各种语言的编码风格
 
@@ -146,17 +146,43 @@
 
 (add-hook 'company-mode-hook #'my-company-mode-hook)
 
+(defun my-eglot-shutdown-if-no-buffers (buffer)
+  "当没有 buffer 与当前 Eglot 管理的进程关联时，自动关闭该 LSP 进程。"
+  ;; 确保 Eglot 已经完全加载，避免函数定义未找到
+  (require 'eglot nil t)
+  (when-let* ((server (with-current-buffer buffer (eglot-current-server))))
+    ;; 延迟执行，确保当前 buffer 已经彻底从列表中移除
+    (run-with-timer
+     0.5 nil
+     (lambda (srv)
+       ;; 检查当前存活的 buffer 中是否还有属于该 server 管理的
+       (let ((still-managed nil))
+         (dolist (b (buffer-list))
+           (when (buffer-live-p b)
+             (with-current-buffer b
+               (when (and (eglot-managed-p)
+                          (eq (eglot-current-server) srv))
+                 (setq still-managed t)))))
+         ;; 如果没有任何一个 buffer 在使用这个进程，则关闭它
+         (unless still-managed
+           (eglot-shutdown srv))))
+     server)))
+
+
 (defun my-complete-c-setup ()
-  (eglot)
-  (company-mode))
+  (company-mode)
+  (eglot-ensure)
+  (add-hook 'kill-buffer-hook
+          (lambda () (my-eglot-shutdown-if-no-buffers (current-buffer))) 1 t))
 
 (defun my-complete-python-setup ()
-  (eglot)
-  (company-mode))
+  (company-mode)
+  (eglot-ensure)
+  (add-hook 'kill-buffer-hook
+          (lambda () (my-eglot-shutdown-if-no-buffers (current-buffer))) 1 t))
 
 (defun my-complete-elisp-setup ()
   (company-mode))
-
 
 (add-hook 'c-ts-mode-hook 'my-complete-c-setup)
 (add-hook 'c++-ts-mode-hook 'my-complete-c-setup)
