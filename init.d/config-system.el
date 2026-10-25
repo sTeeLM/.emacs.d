@@ -174,4 +174,11 @@
 ;; 展示buffer的时候，遵守display-buffer-alist的设置
 (setq switch-to-buffer-obey-display-actions t)
 
+;;设置M-g为goto-line
+(global-set-key (kbd "M-g") 'goto-line)
+
+;;M+space键设为mark
+(global-set-key (kbd "M-SPC") 'set-mark-command)
+
+
 (provide 'config-system)

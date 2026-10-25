@@ -366,7 +366,8 @@ The footer is rendered based on the SOURCES."
     (calfw-cal-create-source-from-ical-url "美国节日" "https://calendars.icloud.com/holidays/us_en-us.ics/" "#ff00ff")
     (calfw-cal-create-source-from-ical-url "中国节日" "https://calendars.icloud.com/holidays/cn_zh.ics/" "#0000cc")
     ))
-  (calfw-refresh-calendar-buffer nil))
+  (calfw-refresh-calendar-buffer nil)
+  (calfw-navi-goto-today-command))
 
 ;; 进入emacs的时候，默认显示日历
 (setq initial-buffer-choice
