@@ -168,15 +168,17 @@
 
 (defun dmp-player-process-quit (process event)
   "播放器进程退出"
-  (dmp-log-info "player process quit reason '%s' of code %d"
-                (process-status process)
-                (process-exit-status process))
-  (with-mutex dmp-player-mutex
-    (with-mutex dmp-table-entries-mutex
-      (let* ((player-buffer (process-buffer process))
-             (win (get-buffer-window player-buffer))
-             (target (dmp-process-get process "target")))
-    
+  (let* ((player-buffer (process-buffer process))
+         (win (get-buffer-window player-buffer))
+         (target (dmp-process-get process "target"))
+         (exit-status (process-status process))
+         (exit-code (process-exit-status process)))
+    (with-mutex dmp-player-mutex
+      (with-mutex dmp-table-entries-mutex
+        (dmp-log-info "player process quit reason '%s' of code %d"
+                      exit-status
+                      exit-code)
+
         (dmp-player-mark-play target)
         
         (when win
@@ -185,10 +187,15 @@
         (kill-buffer player-buffer))
       
       (setq dmp-player-process nil))
-    (when (and dmp-player-continue-after-process-quit (eq 'exit (process-status process)))
+    (if (and dmp-player-continue-after-process-quit (eq 'exit exit-status) (equal 0 exit-code))
       (let ((next-song (dmp-player-next-song)))
         (when next-song
-          (setq dmp-player-process (dmp-player-process-spawn next-song dmp-player-volume)))))))
+          (setq dmp-player-process (dmp-player-process-spawn next-song dmp-player-volume))))
+      (progn
+        (when (eq 'signal exit-status)
+          (dmp-log-warn "player killed by signal %d" exit-code))
+        (when  (and (eq 'exit exit-status) (not (equal 0 exit-code)))
+          (dmp-log-warn "player exit abnormal %d" exit-code))))))
 
 (defun dmp-player-process-spawn (song-path &optional volume)
   "在专属的 dmp-player-mode 缓冲区中启动紧凑型 ncurses 播放器。"

@@ -1,53 +1,17 @@
 ;; -*- lexical-binding: t; -*-
 ;; 编程相关的所有配置
 
-;; 将文件模式和文件后缀关联起来
-(setq auto-mode-alist
-      (append '(("\\.py\\'" . python-mode)
-                ("\\.css\\'" . css-mode)
-                ("\\.c\\'" . c-mode)
-                ("\\.h\\'" . c-mode)
-                ("\\.cpp\\'" . c++-mode)
-                ("\\.el\\'" . emacs-lisp-mode))
-              auto-mode-alist))
+;; treesit配置
+(require 'treesit-auto)
 
+;; 按需安装，也可以运行treesit-auto-install-all安装全部
+(setq treesit-auto-install 'prompt)
 
+;; 对下列语言安装ts, 并将文件模式和文件后缀关联起来
+(treesit-auto-add-to-auto-mode-alist '(python css cpp make cmake java html))
 
-;; treesit 安装源
-;; M-x treesit-install-language-grammar 安装
-(setq treesit-language-source-alist
-   '((bash "https://github.com/tree-sitter/tree-sitter-bash")
-     (cmake "https://github.com/uyha/tree-sitter-cmake")
-     (css "https://github.com/tree-sitter/tree-sitter-css")
-     (elisp "https://github.com/Wilfred/tree-sitter-elisp")
-     (go "https://github.com/tree-sitter/tree-sitter-go")
-     (html "https://github.com/tree-sitter/tree-sitter-html")
-     (javascript "https://github.com/tree-sitter/tree-sitter-javascript" "master" "src")
-     (json "https://github.com/tree-sitter/tree-sitter-json")
-     (make "https://github.com/alemuller/tree-sitter-make")
-     (markdown "https://github.com/tree-sitter-grammars/tree-sitter-markdown")
-     (python "https://github.com/tree-sitter/tree-sitter-python")
-     (toml "https://github.com/tree-sitter/tree-sitter-toml")
-     (yaml "https://github.com/ikatyang/tree-sitter-yaml")))
-
-;; 映射到treesit
-(setq major-mode-remap-alist
-      '(;; C / C++ 映射
-        (c-mode . c-ts-mode)
-        (c++-mode . c++-ts-mode)
-        (c-or-c++-mode . c-or-c++-ts-mode)
-
-        ;; Python 映射
-        (python-mode . python-ts-mode)
-
-        ;; 其他常见编程语言映射（按需使用）
-        (js-mode . js-ts-mode)
-        (typescript-mode . typescript-ts-mode)
-        (json-mode . json-ts-mode)
-        (css-mode . css-ts-mode)
-        (bash-mode . bash-ts-mode)
-        (yaml-mode . yaml-ts-mode)
-        (cmake-mode . cmake-ts-mode)))
+;; 让treesit 在所有buffer 生效
+(global-treesit-auto-mode)
 
 
 ;;自动补全括号
@@ -135,7 +99,7 @@
           "--header-insertion=never"; 禁用自动插入头文件（防止乱加东西）
           "-j=4"))                  ; 使用4个线程
         ((python-mode python-ts-mode) .
-         ("pylsp"))
+         ("pylsp"))                 ; 使用py老色批，因为这个比较稳定
         ))
 
 (setq company-backends '(company-capf company-files))
