@@ -289,4 +289,8 @@
 (global-set-key  (kbd "<f7>") 'create-message-buffer) 
 
 
+;;; GIT magit
+(require 'magit)
+(global-set-key (kbd "C-x g") 'magit-status)
+
 (provide 'config-programing)
