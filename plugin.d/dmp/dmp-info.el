@@ -208,33 +208,6 @@
       (sit-for 0.05)
       (setq wait-cnt (1+ wait-cnt)))))
 
-(defun dmp-info-cancel-all ()
-  "杀死所有更新info的进程，等待所有进程退出，取消所有u/U标记"
-  (let ((update-list))
-    (dmp-info-stop-update-process)
-    (with-mutex dmp-table-entries-mutex
-      (setq update-list
-            (seq-uniq
-             (append
-              (seq-keep 'dmp-table-trans-entry-u-U-mark dmp-table-entries-alist)
-              (seq-keep 'dmp-table-clear-entry-U-mark dmp-table-entries-alist))))
-      (dmp-table-update-objects update-list))))
-
-
-(defun dmp-info-start-batch(&optional force)
-  "对待更新条目做u标记，启动批量更新，如果force为nil，对于元数据有效的条目，跳过"
-  (dmp-log-info "dmp-info-start-batch force = %s" force)
-  ;; 标注U
-  (let ((update-list))
-    (with-mutex dmp-table-entries-mutex
-      (if force
-          (setq update-list (seq-keep 'dmp-table-set-entry-u-mark
-                                      dmp-table-entries-alist))
-        (setq update-list (seq-keep 'dmp-table-set-entry-u-mark-if-not-valid
-                                    dmp-table-entries-alist)))
-      (message "Send %d item to update list" (length update-list))
-      (dmp-table-update-objects update-list))
-    (dmp-info-start-update-process)))
 
 (defun dmp-info-call-process (target)
   "同步执行进程，立刻将 stdout 和 stderr 捕获到不同的变量中。"

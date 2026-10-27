@@ -1,4 +1,4 @@
-;;音乐播放
+;;音乐播放  -*- lexical-binding: t; -*-
 
 ;; 使用自研的DMP
 (add-to-list 'load-path "~/.emacs.d/plugin.d/dmp")

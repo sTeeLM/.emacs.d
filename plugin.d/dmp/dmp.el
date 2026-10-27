@@ -109,12 +109,26 @@
 (defun dmp-table-rebuild-all-info ()
   "批量更新一遍所有元数据还未更新的条目"
   (interactive)
-  (dmp-info-start-batch))
+  (let ((update-list))
+    (with-mutex dmp-table-entries-mutex
+      (setq update-list (seq-keep 'dmp-table-set-entry-u-mark-if-not-valid
+                                  dmp-table-entries-alist)))
+    (message "Send %d item to update list" (length update-list))
+    (dmp-table-update-objects update-list))
+  (dmp-info-start-update-process))
 
+
+  
 (defun dmp-table-rebuild-all-info-force ()
   "批量更新一遍所有元数据，无论是否更新"
   (interactive)
-  (dmp-info-start-batch t))
+  (let ((update-list))
+    (with-mutex dmp-table-entries-mutex
+      (setq update-list (seq-keep 'dmp-table-set-entry-u-mark
+                                  dmp-table-entries-alist)))
+    (message "Send %d item to update list" (length update-list))
+    (dmp-table-update-objects update-list))
+  (dmp-info-start-update-process))
 
 
 (defun dmp-table-rebuild-info ()
@@ -127,7 +141,16 @@
 (defun dmp-table-cancel-rebuild-info ()
   "终止批量更新进程"
   (interactive)
-  (dmp-info-cancel-all))
+  (let ((update-list))
+    (dmp-info-stop-update-process)
+    (with-mutex dmp-table-entries-mutex
+      (setq update-list
+            (seq-uniq
+             (append
+              (seq-keep 'dmp-table-trans-entry-u-U-mark dmp-table-entries-alist)
+              (seq-keep 'dmp-table-clear-entry-U-mark dmp-table-entries-alist))))
+      (dmp-table-update-objects update-list))))
+
 
 (defun dmp-table-add-file(file)
   "从单个文件添加歌曲"
