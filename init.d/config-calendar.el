@@ -369,11 +369,6 @@ The footer is rendered based on the SOURCES."
   (calfw-refresh-calendar-buffer nil)
   (calfw-navi-goto-today-command))
 
-;; 进入emacs的时候，默认显示日历
-(setq initial-buffer-choice
-      (lambda () (cal)
-        (get-buffer "*cfw-calendar*")))
-
 ;; 总是全屏展示
 (add-to-list 'display-buffer-alist
              '("*cfw-calendar*"

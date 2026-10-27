@@ -27,11 +27,12 @@
 ;;安装源
 (require 'config-package)
 
+;;字体设置
+(require 'config-font) 
+
+
 ;;天气
 (require 'config-weather)
-
-;;日历设置
-(require 'config-calendar)
 
 ;;音乐设置
 (require 'config-music)
@@ -54,7 +55,7 @@
 ;;Markdown设置
 (require 'config-markdown)
 
-;;字体设置
-(require 'config-font) 
 
+;;日历设置
+(require 'config-calendar)
 

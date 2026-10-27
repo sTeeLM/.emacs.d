@@ -30,7 +30,7 @@
 
 (defun dmp-info-cleanup()
   "info模块清除"
-  (dmp-info-cancel-all)
+  (dmp-info-stop-update-process)
   (setq  dmp-info-update-process-mutex nil))
 
 (defun dmp-info-set-target-info (target parsed-object)

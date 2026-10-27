@@ -628,7 +628,7 @@
 (defun dmp-table-reload()
   "重新从硬盘装载元数据，并刷新界面"
   (dmp-player-stop)
-  (dmp-info-cancel-all)
+  (dmp-table-cancel-rebuild-info)
   (with-mutex dmp-table-entries-mutex
     (dmp-table-load-entries)
     (dmp-table-recreate-table)
