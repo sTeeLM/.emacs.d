@@ -52,7 +52,7 @@
 (defun dmp-info-update-target (status target &optional output)
   "更新target状态：canceled:清除U, failed: U->B, success: 更新元数据并清除U
    注意：该函数无锁调用"
-  (let* ((id (car target)) (data (cadr target))
+  (let* ((id (car target))
          (parsed-object))
     (if (assoc id dmp-table-entries-alist 'string=)
         (progn

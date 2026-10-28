@@ -14,31 +14,38 @@
 
 (defface dmp-normal-face
   '((t (:inherit normal)))
-  "正常条目使用的face")
+  "正常条目使用的face"
+  :group 'faces)
 
 (defface dmp-*-face
   '((t (:inherit normal :foreground "cyan")))
-  "* 条目使用的face")
+  "* 条目使用的face"
+  :group 'faces)
 
 (defface dmp-P-face
   '((t (:inherit normal :foreground "#A5D6A7")))
-  "P 条目使用的face")
+  "P 条目使用的face"
+  :group 'faces)
 
 (defface dmp-U-face
   '((t (:inherit normal :foreground "#FEF08A")))
-  "U 条目使用的face")
+  "U 条目使用的face"
+  :group 'faces)
 
 (defface dmp-u-face
   '((t (:inherit normal :foreground "#D97706")))
-  "u 条目使用的face")
+  "u 条目使用的face"
+  :group 'faces)
 
 (defface dmp-D-face
   '((t (:inherit normal :foreground "red")))
-  "D 条目使用的face")
+  "D 条目使用的face"
+  :group 'faces)
 
 (defface dmp-B-face
   '((t (:inherit normal :foreground "#FF3456")))
-  "B 条目使用的face")
+  "B 条目使用的face"
+  :group 'faces)
 
 
 ;; 硬盘元数据格式
@@ -252,7 +259,7 @@
       (with-mutex dmp-table-entries-mutex
         (when (dmp-table-set-entry-*-mark (assoc id dmp-table-entries-alist 'string=))
           (dmp-table-update-objects (list id)))
-        (next-line)))))
+        (forward-line)))))
 
 (defun dmp-table-mark-all ()
   "全部设置标记 *"
@@ -330,7 +337,7 @@
         (when (or (dmp-table-clear-entry-*-mark (assoc id dmp-table-entries-alist 'string=))
                   (dmp-table-clear-entry-D-mark (assoc id dmp-table-entries-alist 'string=)))
           (dmp-table-update-objects (list id)))
-        (next-line)))))
+        (forward-line)))))
 
 (defun dmp-table-unmark-all ()
   "清除所有标记 * D"
@@ -377,7 +384,7 @@
       (with-mutex dmp-table-entries-mutex
         (when (dmp-table-set-entry-D-mark (assoc id dmp-table-entries-alist 'string=))
           (dmp-table-update-objects (list id)))
-        (next-line)))))
+        (forward-line)))))
 
 (defun dmp-table-mark-to-add-player ()
   "* => P"
@@ -689,12 +696,13 @@
 
 (defun dmp-table-load-entries()
   "装载元数据到硬盘"
-   (condition-case err
-       (let ((dmp-list))
-         (setq dmp-playlist-alist (dmp-lisp-load dmp-playlist-filename))
-         (setq dmp-table-entries-alist (mapcar 'dmp-table-trans-table-entry-from-disk dmp-playlist-alist))
-         (message "Playlist %s (%d entries) loaded!" dmp-playlist-filename (length dmp-table-entries-alist)))
-     (dmp-log-error "dmp-table-load-entries failed %s" (error-message-string err))))
+  (condition-case err
+      (progn
+       (setq dmp-playlist-alist (dmp-lisp-load dmp-playlist-filename))
+       (setq dmp-table-entries-alist (mapcar 'dmp-table-trans-table-entry-from-disk dmp-playlist-alist))
+       (message "Playlist %s (%d entries) loaded!" dmp-playlist-filename (length dmp-table-entries-alist)))
+    (error 
+     (dmp-log-error "dmp-table-load-entries failed %s" (error-message-string err)))))
 
 
 (defun dmp-table-append-file-internal (file)
