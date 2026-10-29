@@ -196,10 +196,10 @@
 ;; 告诉渲染器在显示 HTML 内容时顺便载入图片
 (setq shr-inhibit-images nil)
 
-
 ;;;; HTML阅读器配置
 ;; (1) 使用内置的shr阅读HTML邮件，且不显示背景色
-;; (setq shr-use-colors nil)
+;;(setq shr-use-colors t)
+;;(setq shr-use-fonts t)
 
 ;; (2) 使用w3m阅读html邮件
 (require 'w3m-load)
@@ -212,7 +212,58 @@
 (add-hook 'mew-message-hook 'mew-w3m-minor-mode-setter)
 (setq mew-prog-text/html 'mew-mime-text/html-w3m)
 (setq mew-prog-text/html-ext 'mew-mime-text/html-w3m)
-(define-key mew-summary-mode-map "T" 'mew-w3m-view-inline-image)
+(define-key mew-summary-mode-map "T" 'my-mew-w3m-view-inline-image)
+
+;；不要每次展示图片都得C-u T, 直接T 就好
+(defun my-mew-w3m-view-inline-image()
+  (interactive)
+  (mew-w3m-view-inline-image t))
+
+;; mew 使用w3m 展示图片都太大了，强制缩放一下
+(setq my-mew-max-image-width 600)  ; 在这里设定你希望默认显示的最大宽度（像素）
+(setq my-mew-max-image-height 480) ; 在这里设定你希望默认显示的最大高度（像素）
+(defun my-w3m-create-image-scaling-advice (orig-fun &rest args)
+    "强行拦截 w3m 图片创建，限制最大高度和宽度，防止撑爆排版。"
+    (let ((img (apply orig-fun args))
+          (max-width my-mew-max-image-width)   
+          (max-height my-mew-max-image-height)) 
+      (if (and (consp img) (eq (car img) 'image))
+          ;; 如果成功生成了标准的 Emacs Image 对象，强行追加最大宽高限制属性
+          (pcase-let* ((plist (cdr img))
+                       (new-plist (plist-put (plist-put plist :max-width max-width)
+                                             :max-height max-height)))
+            (cons 'image new-plist))
+        ;; 如果不是标准图片对象，直接放行
+        img)))
+
+(defun my-w3m-insert-image-scaling-advice (orig-fun beg end image &rest _arg)
+  "强行拦截 w3m 图片插入，限制最大高度和宽度，防止撑爆排版。"
+  (let ((max-width my-mew-max-image-width) (max-height my-mew-max-image-height))
+    (when (and (consp image) (eq (car image) 'image))
+      (pcase-let* ((plist (cdr image))
+                   (new-plist (plist-put (plist-put plist :max-width max-width)
+                                         :max-height max-height)))
+      (cons 'image new-plist))))
+
+  (funcall orig-fun beg end image _arg))
+
+
+(add-hook 'mew-init-hook (lambda()
+                            (advice-add
+                             'w3m-create-image
+                             :around
+                             #'my-w3m-create-image-scaling-advice)
+                            (advice-add
+                             'w3m-insert-image
+                             :around
+                             #'my-w3m-insert-image-scaling-advice)))
+(add-hook 'mew-quit-hook (lambda()
+                           (advice-remove
+                            'w3m-create-image
+                            #'my-w3m-create-image-scaling-advice)
+                            (advice-remove
+                             'w3m-insert-image
+                             #'my-w3m-insert-image-scaling-advice)))
 
 ;;mew启动时不自动获取邮件
 (setq mew-auto-get nil)
