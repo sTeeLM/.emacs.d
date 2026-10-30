@@ -266,14 +266,26 @@ class TerminalPlayer:
             pygame.mixer.music.pause()
 
     def draw_ncurses_ui(self):
-        """基于左右绝对等宽对称分栏、左侧所有核心元素水平居中对齐的高性能 TUI 渲染引擎"""
+        """基于左右绝对等宽对称分栏、左侧所有核心元素水平居中对齐的高性能 TUI 渲染引擎（已支持彩色频谱）"""
         term_height, term_width = self.stdscr.getmaxyx()
         self.stdscr.erase()
         
-        # 动态对半分界：计算左侧窗口占据总宽度的 50%
+        if curses.has_colors():
+            curses.use_default_colors()
+            # 8级频谱高度对应的 256色标准编号
+            # 46(绿), 82(嫩绿), 118(黄绿), 154(浅黄), 190(黄), 220(金黄), 214(橙), 196(红)
+            gradient_codes = [46, 82, 118, 154, 190, 220, 214, 196]
+            
+            for idx, color_code in enumerate(gradient_codes):
+                pair_id = 10 + idx  # 注册颜色对 10 到 17
+                try:
+                    # 使用标准的前景色和终端默认背景色 (-1)
+                    curses.init_pair(pair_id, color_code, -1)
+                except curses.error:
+                    # 极端降级防护：若终端不支持256色，降级绑定系统最基础的前景白
+                    curses.init_pair(pair_id, curses.COLOR_WHITE, -1)
+            
         left_window_width = term_width // 2
-        
-        # 降级防护限制：左侧视口必须保证能容纳下 16段频谱（48列宽）加安全框线
         if term_height < 13 or left_window_width < 50:
             try:
                 self.stdscr.addstr(0, 0, "Terminal Too Small!")
@@ -284,13 +296,14 @@ class TerminalPlayer:
 
         curr_pos = self.get_hardware_position()
         
-        def safe_addstr(row, col, text, max_len=None):
+        # 兼容颜色属性的字符串打印函数
+        def safe_addstr(row, col, text, max_len=None, attr=0):
             if 0 <= row < term_height and 0 <= col < term_width:
                 try:
                     limit = term_width - 1 - col
                     if max_len is not None:
                         limit = min(limit, max_len)
-                    self.stdscr.addstr(row, col, text[:limit])
+                    self.stdscr.addstr(row, col, text[:limit], attr)
                 except curses.error:
                     pass
 
@@ -298,28 +311,33 @@ class TerminalPlayer:
         state_str = "PAUSED" if self.is_paused else "PLAYING"
         top_info = f"[{state_str}] Vol: {int(self.volume * 100):3d}%"
         top_info_offset = max(0, (left_window_width - len(top_info)) // 2)
-        
-        # 16段频谱每段占 3个字符（ █ ），总排版宽度为 16 * 3 = 48 字符
         spectrum_offset = max(0, (left_window_width - 48) // 2)
-        
-        # 进度条加两端时间长度固定为 46 字符
         progress_bar_length = 26
         progress_string_len = 46 
         progress_offset = max(0, (left_window_width - progress_string_len) // 2)
-        
         cmd_info = "[>]快进 [<]快退 [+]音量 [-]音量 [p]暂/播 [q]退出"
         cmd_offset = max(0, (left_window_width - 44) // 2)
 
-        # 开始精准局部居中重叠渲染左窗口内部
         safe_addstr(0, top_info_offset, top_info, left_window_width - 2)
         safe_addstr(1, 0, "-" * (left_window_width - 1))
 
-        # 逐层向上渲染 16x8 高保真离散频谱
         heights = self.analyzer.get_spectrum_for_time(curr_pos, self.is_paused, num_bands=16, max_height=8)
         spectrum_start_row = 10
+        
         for h in range(1, 9):
-            row_chars = "".join([" █ " if height >= h else "   " for height in heights])
-            safe_addstr(spectrum_start_row - h, spectrum_offset, row_chars)
+            # 获取当前行对应的颜色属性（若终端不支持则为0）
+            color_attr = curses.color_pair(10 + (h - 1)) \
+                if curses.has_colors() else curses.A_NORMAL
+            
+            # 由于每一列的高度不同，我们需要逐个 Band (频段) 打印，以便应用正确的行高颜色
+            for b in range(16):
+                band_height = heights[b]
+                col_pos = spectrum_offset + (b * 3) # 每个频段占3个字符宽度
+                
+                if band_height >= h:
+                    safe_addstr(spectrum_start_row - h, col_pos, " █ ", attr=color_attr)
+                else:
+                    safe_addstr(spectrum_start_row - h, col_pos, "   ")
 
         # 渲染完全居中的时间进度条
         curr_time_str = f"{int(curr_pos // 60):02d}:{int(curr_pos % 60):02d}"
@@ -333,14 +351,11 @@ class TerminalPlayer:
         safe_addstr(10, progress_offset, progress_string, left_window_width - 2)
         safe_addstr(11, 0, "=" * (left_window_width - 1))
         
-        # 渲染完全居中的操作说明栏
         safe_addstr(12, cmd_offset, cmd_info, left_window_width - 2)
 
-        # 绘制处于中轴对称线上的垂直中央隔离墙
         for r in range(term_height):
             safe_addstr(r, left_window_width - 1, "|")
 
-        # 渲染对称右半部分：右侧窗口获取剩余 50% 空间
         right_start_col = left_window_width + 2
         safe_addstr(1, right_start_col,  f"标题:   {self.meta.get('title') or '未知'}")
         safe_addstr(2, right_start_col, "-" * (left_window_width - 1))

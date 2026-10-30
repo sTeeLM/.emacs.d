@@ -174,6 +174,9 @@
 ;; 展示buffer的时候，遵守display-buffer-alist的设置
 (setq switch-to-buffer-obey-display-actions t)
 
+;; 打开which-key-mode
+(which-key-mode)
+
 ;;设置M-g为goto-line
 (global-set-key (kbd "M-g") 'goto-line)
 
