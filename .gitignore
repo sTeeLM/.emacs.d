@@ -26,3 +26,6 @@ plugin.d/mew-bin/mewencode
 plugin.d/mew-bin/mewest
 plugin.d/mew-bin/mewl
 plugin.d/mew-bin/smew
+org-roam.db
+.org-id-locations
+bookmarks.eld

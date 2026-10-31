@@ -14,7 +14,7 @@ os.environ['PYTHONWARNINGS'] = 'ignore'
 
 import pygame
 
-from pkg_resources import resource_stream, resource_exists
+# from pkg_resources import resource_stream, resource_exists
 
 try:
         conn = http.client.HTTPSConnection("dict.youdao.com", 443, timeout=10)

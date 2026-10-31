@@ -55,6 +55,8 @@
 ;;Markdown设置
 (require 'config-markdown)
 
+;;Journals设置
+(require 'config-journal)
 
 ;;日历设置
 (require 'config-calendar)

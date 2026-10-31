@@ -1,0 +1,220 @@
+;; -*- lexical-binding: t; -*-
+;; journel 配置
+
+(require 'org)
+(require 'org-roam)
+(require 'org-download)
+(require 'org-journal)
+(require 'org-roam-dailies)
+(require 'org-preview-html)
+
+(defvar my-org-max-wait-cnt 10)
+
+(define-error 'prepare-org-archive-error "can not prepare org archive")
+
+(setq org-roam-directory (file-truename "/Volumes/Org/"))
+
+(setq org-startup-with-inline-images t)
+
+(setq org-support-shift-select t)
+
+(org-roam-db-autosync-mode)
+
+(defun my-org-prepare-archive (diary-root)
+  "准备org-roam-directory, 如果不可读"
+  (message "org-roam-directory is %s" org-roam-directory)
+  (unless (file-accessible-directory-p org-roam-directory)
+    (let ((my-org-pass))
+      (setq my-org-pass (read-passwd "Enter org archive pass: "))
+      (call-process "/usr/bin/open" nil "*Org-Messages*" nil "-g" (format "smb://michael:%s@share/Diary" my-org-pass))))
+  (let ((cnt 0) (ready nil))
+    (while (and ( < cnt 10) (not ready))
+      (progn
+        (sit-for 1)
+        (if (and (file-accessible-directory-p org-roam-directory)
+                 (file-writable-p org-roam-directory))
+            (setq ready t))
+        (message "wait for %s ready %d" org-roam-directory cnt)
+        (setq cnt (+ cnt 1))))
+    (if (>= cnt my-org-max-wait-cnt)
+        (signal 'prepare-org-archive-error t))))
+
+
+;; 配置日记（journal）存放路径为 journal/
+(setq org-roam-dailies-directory "journal/")
+
+;;节点配置
+(setq org-roam-capture-templates
+      '(
+        ;; 日志
+        ("j" "journal" plain "%?"
+         :target (file+head "%<%Y/%m/%d/journal-%Y-%m-%d>.org"
+                            "#+title: ${title}\n#+filetags: :journal:\n\n* 日常笔记\n\n* 新闻阅读\n\n* 读书笔记\n")
+         :unnarrowed t)
+        
+        ;; 项目
+        ("p" "project" plain "%?"
+         :target (file+head "projects/%<%Y%m%d>_${title}/index.org"
+                            "#+title: ${title}\n#+filetags: :project:\n")
+         :unnarrowed t)
+        ;; 新闻
+        ("n" "news" plain "%?"
+         :target (file+head "news/%<%Y/%m/%d>/${title}.org" 
+                            "#+title: ${title}\n#+filetags: :news:\n\n* 生词表\n\n* 新闻\n\n** WSJ\n\n** BBC\n\n** Bloomberg\n")
+         :unnarrowed t)
+        ))
+
+;; 一系列帮助函数
+(defun my-org-roam-insert-node-by-key-title(key title)
+  "根据key查找模板，创建或者访问节点并插入"
+  (let* ((target-template (assoc key org-roam-capture-templates))
+         (target-node (cl-find-if
+                       (lambda (node) (string= (org-roam-node-title node) title))
+                       (org-roam-node-list))))
+    (if (not target-template)
+        (message "错误：未在 org-roam-capture-templates 中找到键为 \"%s\" 的模板！" key)
+
+      (if (and target-node (org-roam-node-file target-node))
+          ;; 如果节点已存在，直接插入链接
+          (insert (org-link-make-string
+                   (concat "id:" (org-roam-node-id target-node)) title))
+        ;; 否则创建节点并插入
+        (org-roam-capture-
+             :node (org-roam-node-create :title title) 
+             :templates (list target-template)
+             :props (list :link-description title
+                          :finalize 'insert-link))))))
+
+(defun my-org-roam-visit-node-by-key-title (key title)
+  "根据key查找模板，创建或者访问节点"
+  (let* ((target-template (assoc key org-roam-capture-templates))
+         (target-node (cl-find-if
+                       (lambda (node) (string= (org-roam-node-title node) title))
+                       (org-roam-node-list))))
+
+    (if (not target-template)
+        (message "错误：未在 org-roam-capture-templates 中找到键为 \"%s\" 的模板！" key)
+      
+      (if (and target-node (org-roam-node-file target-node))
+          (progn
+            (message "exist!")
+            (org-roam-node-visit target-node t))
+        
+        (org-roam-capture-
+         :node (org-roam-node-create :title title)
+         :templates (list target-template)
+         :props '(:finalize find-file))))))
+
+
+(defun my-org-roam-insert-news-today ()
+  "在当前光标处直接插入今日新闻链接。如果节点不存在，则创建。"
+  (interactive)  
+  (let* ((title (format-time-string "新闻阅读-%Y-%m-%d")))
+    (my-org-roam-insert-node-by-key-title "n" title)))
+
+
+(defun my-generate-journal-title-string (&optional time)
+  "根据传入的 time（默认当前时间）动态生成包含日期、星期、天气的纯字符串。"
+  (let* ((target-time (or time (current-time)))
+         (date-str (format-time-string "%Y-%m-%d" target-time))
+         (week-str (format-time-string "%A" target-time))
+         (weather-str (if (fboundp 'get-city-weather-string) 
+                          (get-city-weather-string "Beijing") 
+                        "未知天气")))
+    (concat date-str " " week-str " " weather-str)))
+
+(defun my-org-roam-view-journal-by-date (date-list)
+  "传入一个 (月 日 年) 形式的列表(如 '(10 30 2026))，创建或打开对应日期的日记。"
+  (let* ((month (nth 0 date-list))
+         (day   (nth 1 date-list))
+         (year  (nth 2 date-list))
+         (decoded-time (list 0 0 0 day month year nil nil nil))
+         (time-object (encode-time decoded-time))
+         ;; 计算目标日期的天气与头部字符串
+         (title (my-generate-journal-title-string time-object)))
+    (cl-letf (((symbol-function 'current-time) (lambda () time-object)))
+      (my-org-roam-visit-node-by-key-title "j" title))))
+
+(defun my-news-vocabulary-table ()
+  "查找当前文档中所有被标记下划线的单词，去重后以表格形式插入到当前光标位置。"
+  (interactive)
+  (let ((vocab-list '())
+        (seen-table (make-hash-table :test 'equal))
+        table-string)    
+    ;; 1. 遍历整个文档查找 _xx_ 格式的单词
+    (save-excursion
+      (goto-char (point-min))
+      (while (re-search-forward "_\\([^*]+\\)_" nil t)
+        (let ((word (string-trim (match-string-no-properties 1))))
+          ;; 2. 自动去重：如果哈希表中没有该单词，且单词不为空，则加入列表
+          (when (and (not (string-empty-p word))
+                     (not (gethash word seen-table)))
+            (puthash word t seen-table)
+            (push word vocab-list)))))
+    ;; 3. 如果找到了生词，构建 Markdown 表格字符串
+    (if vocab-list
+        (progn
+          ;; 将列表反转，以保持单词在文档中出现的先后顺序
+          (setq vocab-list (nreverse vocab-list))
+          ;; 构建表头和对齐线
+          (setq table-string "| 生词 | 含义 | 读音 | 词性 | 例句 |\n|-----|-----|-----|----|-----|\n")
+          ;; 遍历单词列表，生成表格行
+          (dolist (word vocab-list)
+            (setq table-string (concat table-string (format "| %s |  |  |  |  |\n" word))))
+          ;; 4. 在当前光标位置插入生成的表格
+          (insert table-string)
+          (message "成功提取 %d 个生词并生成表格！" (length vocab-list)))
+      ;; 如果没找到，给出提示
+      (message "未在文档中找到下划线标记的生词"))))
+
+
+;; org-download 配置
+(setq-default org-download-method 'directory)
+
+(defun my-org-download-dir-function ()
+    "动态计算图片保存路径。保存在该目录下的 assets/ 文件夹中。"
+    (let ((current-file (buffer-file-name)))
+      (concat (file-name-directory current-file) "assets")))
+
+;; 优化图片在 Org-mode 中的物理显示文件名
+;; 让复制过来的图片以 "年-月-日_时分秒.xxx" 命名，防止重名覆盖
+(setq org-download-timestamp "%Y%m%d_%H%M%S_")
+
+;; 开启行内图片自动显示
+(setq org-download-display-inline-images t)
+
+(defun my-org-insert-local-image (image-file)
+  "从本地文件插入某一个图片"
+  (interactive "fImage File: ")
+  (let ((org-download-image-dir (my-org-download-dir-function))
+        (org-download-heading-lvl nil))
+    (org-download-image (format "file://%s" (expand-file-name image-file)))))
+
+
+;; 设置preview, 在保存的时候刷新
+(setq org-preview-html-refresh 'save)
+
+;; 禁用导出底部的作者和时间信息 (Created / Author)
+(setq org-html-postamble nil)
+
+;; 禁用验证链接 (Validate HTML)
+(setq org-html-validation-link nil)
+
+;; 关闭底部的 Org 创造者声明（"Generated by Org..."，可选）
+(setq org-export-with-creator nil)
+
+;; 全局禁用所有 Org 文件导出时的目录（TOC）
+(setq org-export-with-toc nil)
+
+(define-key org-mode-map (kbd "C-c i m") #'my-org-insert-local-image)
+(define-key org-mode-map (kbd "C-c n i") #'org-roam-node-insert)
+(define-key org-mode-map (kbd "C-c n f") #'org-roam-node-find)
+(define-key org-mode-map (kbd "C-c n n") #'my-org-roam-insert-news-today)
+(define-key org-mode-map (kbd "C-c c l") #'org-preview-html-mode)
+
+(defun my-org-mode-hook ()
+  (visual-line-mode))
+
+(add-hook 'org-mode-hook #'my-org-mode-hook)
+
+(provide 'config-journal)

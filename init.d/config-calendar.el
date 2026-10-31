@@ -6,143 +6,10 @@
 (require 'icalendar)
 (require 'cl)
 
-;; 在calendar上，按下d，直接显示markdown版本的日记
-
-(defcustom my-diary-root "/Volumes/Diary" "root directory or diary archive")
-(defcustom my-diary-skel-string
-"<div class=\"weather\">天气：%s</div>\n\
-<div class=\"date\">%04d.%02d.%02d %s</div>\n\
-------------------------------------------------\n\
-\n\
-## 1. 笔记&思考\n\
-  * 无\n\
-\n\
-## 2. 日常新闻\n\
-\n\
-### 1. 生词表\n\
-\n\
-| 生词 | 含义 | 读音 |词性 | 例句 | \n\
-|:-----|:-----|:-----|:----|:-----| \n\
-|      |      |      |     |      | \n\
-\n\
-### 2. WSJ\n\
-\n\
-### 3. BBC\n\
-\n\
-### 4. Bloomberg\n\
-"
-"skel content in newly created diary")
-
-(define-error 'prepare-archive-error "can not prepare diary archive")
-
-
-(defun my-diary-vocabulary-table ()
-  "查找当前文档中所有被**包裹的生词，去重后以 Markdown 表格形式插入到当前光标位置。"
-  (interactive)
-  (let ((vocab-list '())
-        (seen-table (make-hash-table :test 'equal))
-        table-string)
-    
-    ;; 1. 遍历整个文档查找 **xx** 格式的单词
-    (save-excursion
-      (goto-char (point-min))
-      ;; 正则表达式解释：\\*\\* 匹配左边的 **
-      ;; \\([^*]+\\) 捕获组1：匹配不包含 * 的任意字符（即单词本身）
-      ;; \\*\\* 匹配右边的 **
-      (while (re-search-forward "\\*\\*\\([^*]+\\)\\*\\*" nil t)
-        (let ((word (string-trim (match-string-no-properties 1))))
-          ;; 2. 自动去重：如果哈希表中没有该单词，且单词不为空，则加入列表
-          (when (and (not (string-empty-p word))
-                     (not (gethash word seen-table)))
-            (puthash word t seen-table)
-            (push word vocab-list)))))
-    
-    ;; 3. 如果找到了生词，构建 Markdown 表格字符串
-    (if vocab-list
-        (progn
-          ;; 将列表反转，以保持单词在文档中出现的先后顺序
-          (setq vocab-list (nreverse vocab-list))
-          
-          ;; 构建表头和对齐线
-          (setq table-string "| 生词 | 含义 | 读音 | 词性 | 例句 |\n|:-----|:-----|:-----|:----|:-----|\n")
-          
-          ;; 遍历单词列表，生成表格行
-          (dolist (word vocab-list)
-            (setq table-string (concat table-string (format "| %s |  |  |  |  |\n" word))))
-          
-          ;; 4. 在当前光标位置插入生成的表格
-          (insert table-string)
-          (message "成功提取 %d 个生词并生成表格！" (length vocab-list)))
-      
-      ;; 如果没找到，给出提示
-      (message "未在文档中找到被 ** 包裹的生词。"))))
-
-
-(defun my-diary-create-empty-diary (file year mon day)
-  (message "my-diary-create-empty-diary %s" file)
-  (let ((display-buffer-overriding-action
-         '(display-buffer-pop-up-window)))
-    (display-buffer (find-file file)))
-  ;(switch-to-buffer-other-window (find-file file))
-  (insert (format my-diary-skel-string (get-city-weather-string "Beijing")
-                  year mon day (calendar-day-name (list mon day year) nil)))
-  (save-buffer))
-
-(defun my-diary-prepare-archive (diary-root)
-  (message "diary root is %s" diary-root)
-  (unless (file-accessible-directory-p my-diary-root)
-    (let ((my-diary-pass))
-      (setq my-diary-pass (read-passwd "Enter diary archive pass:"))
-      (call-process "/usr/bin/open" nil "*Cal-Messages*" nil "-g" (format "smb://michael:%s@share/Diary" my-diary-pass))))
-  (let ((cnt 0) (ready nil))
-    (while (and ( < cnt 10) (not ready))
-      (progn
-        (sit-for 1)
-        (if (and (file-accessible-directory-p my-diary-root) (file-writable-p my-diary-root))
-            (setq ready t))
-        (message "wait for %s ready %d" my-diary-root cnt)
-        (setq cnt (+ cnt 1))))
-    (if (>= cnt 10)
-        (signal 'prepare-archive-error t))))
-
-
-(defun my-diary-open-diary-file (current-date)
-  (message "current date is %s" current-date)
-  (let ((diary-dir) (diary-file)))
-    (progn
-      (setq diary-dir (file-name-concat
-                       my-diary-root 
-                       (format "%04d" (nth 2 current-date))
-                       (format "%02d" (nth 0 current-date))
-                       (format "%02d" (nth 1 current-date))))
-      (setq diary-file (file-name-concat
-                        diary-dir "index.md"))
-      (message "diary-file is %s" diary-file)
-      (unless (file-accessible-directory-p diary-dir)
-        (make-directory diary-dir t))
-      (if (file-exists-p diary-file)
-          (let ((display-buffer-overriding-action
-                 '(display-buffer-pop-up-window)))
-            (display-buffer (find-file diary-file)))
-          ;(switch-to-buffer-other-window (find-file diary-file))
-        (my-diary-create-empty-diary diary-file (nth 2 current-date) (nth 0 current-date) (nth 1 current-date)))))
-
-(defun my-diary-view-entry (current-date)
-  (message "my-diary-view-entrie! whill look diary %s" current-date)
-  (condition-case err
-      (progn
-        (my-diary-prepare-archive my-diary-root)
-        (my-diary-open-diary-file current-date))
-    (file-error
-     (message "file error! %s" err))
-    (prepare-archive-error
-     (message "prepare archive failed! %s" err))))
-
-
-(defun cal-view-entries (&optional arg)
+(defun cal-view-entries (&Optional arg)
   (interactive "p")
   (let ((current-date (calendar-cursor-to-date t)))         
-    (my-diary-view-entry current-date)))
+    (my-org-roam-view-journal-by-date current-date)))
 
 ;;设置我所在地方的经纬度，calendar里有个功能是日月食的预测，和你的经纬度相联系的。
 ;; 让emacs能计算日出日落的时间，在 calendar 上用 S 即可看到
@@ -291,7 +158,7 @@ daylight好像有bug"
   "Show dairy on the selected date."
   (interactive)
   (let* ((cursor-date (calfw-cursor-to-nearest-date)))
-    (my-diary-view-entry cursor-date)))
+    (my-org-roam-view-journal-by-date cursor-date)))
 
 (defun calfw-cal-clear-cache-refresh () 
   "Clear cache and refresh all dairy source."

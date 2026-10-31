@@ -150,9 +150,7 @@
                             (mode . calendar-mode)
                             (mode . calfw-calendar-mode)
                             (mode . calfw-details-mode)))
-               ("Diary"    (or
-                            (filename . "index.md")
-                            (filename . "index.html")))
+               ("Journal"  (name . "^journal-[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}\\.org$"))
                ("Stars"    (starred-name))                  ; Group *starred*
                ("Unsaved"  (modified))                      ; All unsaved buffers
                ))))
