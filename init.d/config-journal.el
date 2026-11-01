@@ -4,8 +4,6 @@
 (require 'org)
 (require 'org-roam)
 (require 'org-download)
-(require 'org-journal)
-(require 'org-roam-dailies)
 (require 'org-preview-html)
 
 (defvar my-org-max-wait-cnt 10)
@@ -26,30 +24,38 @@
   (unless (file-accessible-directory-p org-roam-directory)
     (let ((my-org-pass))
       (setq my-org-pass (read-passwd "Enter org archive pass: "))
-      (call-process "/usr/bin/open" nil "*Org-Messages*" nil "-g" (format "smb://michael:%s@share/Diary" my-org-pass))))
+      (call-process "/usr/bin/open" nil "*Org-Messages*" nil "-g" (format "smb://michael:%s@share/Org" my-org-pass))))
   (let ((cnt 0) (ready nil))
     (while (and ( < cnt 10) (not ready))
       (progn
         (sit-for 1)
         (if (and (file-accessible-directory-p org-roam-directory)
                  (file-writable-p org-roam-directory))
-            (setq ready t))
-        (message "wait for %s ready %d" org-roam-directory cnt)
-        (setq cnt (+ cnt 1))))
-    (if (>= cnt my-org-max-wait-cnt)
-        (signal 'prepare-org-archive-error t))))
+            (setq ready t)
+          (progn
+            (message "wait for %s ready %d" org-roam-directory cnt)
+            (setq cnt (+ cnt 1))))))
+    (when (>= cnt my-org-max-wait-cnt)
+      (signal 'prepare-org-archive-error t))
+    ready))
 
 
-;; 配置日记（journal）存放路径为 journal/
-(setq org-roam-dailies-directory "journal/")
+;; 不能直接调用get-city-weather-string
+(defvar my-city-weather-str "未知天气")
+(defvar my-date-str "未知星期")
+(cl-defmethod org-roam-node-weather
+  ((node org-roam-node)) my-city-weather-str)
+(cl-defmethod org-roam-node-date
+  ((node org-roam-node)) my-date-str)
+
 
 ;;节点配置
 (setq org-roam-capture-templates
       '(
         ;; 日志
         ("j" "journal" plain "%?"
-         :target (file+head "%<%Y/%m/%d/journal-%Y-%m-%d>.org"
-                            "#+title: ${title}\n#+filetags: :journal:\n\n* 日常笔记\n\n* 新闻阅读\n\n* 读书笔记\n")
+         :target (file+head "%<journal/%Y/%m/%d/journal-%Y-%m-%d>.org"
+                            "#+title: ${title}\n#+date: ${date}\n#+weather: ${weather}\n#+filetags: :journal:\n\n* 日常笔记\n\n* 新闻阅读\n\n* 读书笔记\n")
          :unnarrowed t)
         
         ;; 项目
@@ -96,44 +102,43 @@
         (message "错误：未在 org-roam-capture-templates 中找到键为 \"%s\" 的模板！" key)
       
       (if (and target-node (org-roam-node-file target-node))
-          (progn
-            (message "exist!")
-            (org-roam-node-visit target-node t))
+          (org-roam-node-visit target-node t)
         
         (org-roam-capture-
          :node (org-roam-node-create :title title)
          :templates (list target-template)
-         :props '(:finalize find-file))))))
+         :props (list :finalize 'find-file))))))
 
 
 (defun my-org-roam-insert-news-today ()
   "在当前光标处直接插入今日新闻链接。如果节点不存在，则创建。"
-  (interactive)  
-  (let* ((title (format-time-string "新闻阅读-%Y-%m-%d")))
-    (my-org-roam-insert-node-by-key-title "n" title)))
+  (interactive)
+  (when (my-org-prepare-archive org-roam-directory)
+    (let* ((title (format-time-string "新闻阅读-%Y-%m-%d")))
+      (my-org-roam-insert-node-by-key-title "n" title))))
 
 
 (defun my-generate-journal-title-string (&optional time)
-  "根据传入的 time（默认当前时间）动态生成包含日期、星期、天气的纯字符串。"
+  "根据传入的 time（默认当前时间）动态生成包含日期、星期的纯字符串。"
   (let* ((target-time (or time (current-time)))
-         (date-str (format-time-string "%Y-%m-%d" target-time))
-         (week-str (format-time-string "%A" target-time))
-         (weather-str (if (fboundp 'get-city-weather-string) 
-                          (get-city-weather-string "Beijing") 
-                        "未知天气")))
-    (concat date-str " " week-str " " weather-str)))
+         (date-str (format-time-string "%Y-%m-%d" target-time)))
+    (concat "日志-" date-str)))
 
 (defun my-org-roam-view-journal-by-date (date-list)
   "传入一个 (月 日 年) 形式的列表(如 '(10 30 2026))，创建或打开对应日期的日记。"
-  (let* ((month (nth 0 date-list))
-         (day   (nth 1 date-list))
-         (year  (nth 2 date-list))
-         (decoded-time (list 0 0 0 day month year nil nil nil))
-         (time-object (encode-time decoded-time))
-         ;; 计算目标日期的天气与头部字符串
-         (title (my-generate-journal-title-string time-object)))
-    (cl-letf (((symbol-function 'current-time) (lambda () time-object)))
-      (my-org-roam-visit-node-by-key-title "j" title))))
+ (when (my-org-prepare-archive org-roam-directory)
+   (let* ((month (nth 0 date-list))
+          (day   (nth 1 date-list))
+          (year  (nth 2 date-list))
+          (decoded-time (list 0 0 0 day month year nil nil nil))
+          (time-object (encode-time decoded-time))
+          ;; 需要设置这两个变量，让 {weather} 和{date} 生效
+          (my-city-weather-str (get-city-weather-string "Beijing"))
+          (my-date-str (format-time-string "%Y-%m-%d %A" time-object))
+          ;; 计算目标日期的头部字符串
+          (title (my-generate-journal-title-string time-object)))
+     (cl-letf (((symbol-function 'current-time) (lambda () time-object)))
+       (my-org-roam-visit-node-by-key-title "j" title)))))
 
 (defun my-news-vocabulary-table ()
   "查找当前文档中所有被标记下划线的单词，去重后以表格形式插入到当前光标位置。"
