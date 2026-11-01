@@ -150,7 +150,7 @@
     ;; 1. 遍历整个文档查找 _xx_ 格式的单词
     (save-excursion
       (goto-char (point-min))
-      (while (re-search-forward "_\\([^*]+\\)_" nil t)
+      (while (re-search-forward "_\\([^_\n]+\\)_" nil t)
         (let ((word (string-trim (match-string-no-properties 1))))
           ;; 2. 自动去重：如果哈希表中没有该单词，且单词不为空，则加入列表
           (when (and (not (string-empty-p word))
@@ -169,6 +169,8 @@
             (setq table-string (concat table-string (format "| %s |  |  |  |  |\n" word))))
           ;; 4. 在当前光标位置插入生成的表格
           (insert table-string)
+          (forward-line -1)
+          (org-table-align)
           (message "成功提取 %d 个生词并生成表格！" (length vocab-list)))
       ;; 如果没找到，给出提示
       (message "未在文档中找到下划线标记的生词"))))
