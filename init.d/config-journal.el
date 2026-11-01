@@ -5,6 +5,7 @@
 (require 'org-roam)
 (require 'org-download)
 (require 'org-preview-html)
+(require 'org-roam-export)
 
 (defvar my-org-max-wait-cnt 10)
 
@@ -65,7 +66,7 @@
          :unnarrowed t)
         ;; 新闻
         ("n" "news" plain "%?"
-         :target (file+head "news/%<%Y/%m/%d>/${title}.org" 
+         :target (file+head "news/%<%Y/%m/%d/news-%Y-%m-%d>.org" 
                             "#+title: ${title}\n#+filetags: :news:\n\n* 生词表\n\n* 新闻\n\n** WSJ\n\n** BBC\n\n** Bloomberg\n")
          :unnarrowed t)
         ))
@@ -114,7 +115,7 @@
   "在当前光标处直接插入今日新闻链接。如果节点不存在，则创建。"
   (interactive)
   (when (my-org-prepare-archive org-roam-directory)
-    (let* ((title (format-time-string "新闻阅读-%Y-%m-%d")))
+    (let* ((title (format-time-string "%Y-%m-%d-新闻阅读")))
       (my-org-roam-insert-node-by-key-title "n" title))))
 
 
@@ -122,7 +123,7 @@
   "根据传入的 time（默认当前时间）动态生成包含日期、星期的纯字符串。"
   (let* ((target-time (or time (current-time)))
          (date-str (format-time-string "%Y-%m-%d" target-time)))
-    (concat "日志-" date-str)))
+    (concat date-str "-日志")))
 
 (defun my-org-roam-view-journal-by-date (date-list)
   "传入一个 (月 日 年) 形式的列表(如 '(10 30 2026))，创建或打开对应日期的日记。"
