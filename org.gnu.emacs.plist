@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>EnvironmentVariables</key>
+    <dict>
+        <key>PATH</key>
+        <string>/opt/local/bin:/opt/local/sbin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:/Library/Apple/usr/bin</string>
+        <key>HOME</key>
+        <string>/Users/michael</string>
+        <key>LANG</key>
+        <string>zh_CN.UTF-8</string>
+        <key>TERM</key>
+        <string>xterm-256color</string>
+        <key>COLORTERM</key>
+        <string>truecolor</string>
+    </dict>
+  <key>StandardOutPath</key>
+    <string>/Users/michael/.emacs.d/logs/server_stdout.log</string>
+  <key>StandardErrorPath</key>
+    <string>/Users/michael/.emacs.d/logs/server_stderr.log</string>
+  <key>LimitLoadToSessionType</key>
+    <string>Aqua</string>
+  <key>Label</key>
+  <string>emacs</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/local/bin/emacs</string>
+    <!-- <string>/Applications/Emacs.app/Contents/MacOS/Emacs</string> -->
+    <string>--fg-daemon</string>   
+    <string>--debug-init</string>
+    <string>--chdir=/Users/michael</string>
+  </array>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/> <!-- run the program again if it terminates -->
+</dict>
+</plist>

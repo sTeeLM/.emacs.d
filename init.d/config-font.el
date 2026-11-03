@@ -39,7 +39,7 @@
       ;; 设置eww的字体
       (set-face-attribute 'variable-pitch nil  :font "Ubuntu Mono"   ; 替换为你系统中安装的字体名和字号
                           :weight 'normal)
-      (setq face-font-rescale-alist '(("Maple Mono NF CN" . 0.85)))
+      (setq face-font-rescale-alist '(("Maple Mono NF CN" . 0.9)))
 
       ;; 2. 设置中文字体
       (dolist (charset '(han symbol cjk-misc))
@@ -52,12 +52,15 @@
 ;; 触发机制：确保启动时的第一个主 Frame 也能正确加载字体
 (my-setup-fonts (selected-frame))
 
+;; 设置默认字体大小
+(set-face-attribute 'default nil :height 160)
+
 ;; 1. 手动：设置英文字体及大小
 ;;(set-face-attribute 'default nil :font "Ubuntu Mono 18")
 
 ;; 2. 手动：设置中文字体
 ;;(dolist (charset '(han symbol cjk-misc))
-;;  (set-fontset-font t charset (font-spec :family "Maple Mono NF CN" :size 20)))
+;;  (set-fontset-font t charset (font-spec :family "Maple Mono NF CN")))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; 浏览器默认用等宽字体，在EWW下F切换字体

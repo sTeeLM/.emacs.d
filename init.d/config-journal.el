@@ -13,11 +13,14 @@
 
 (setq org-roam-directory (file-truename "/Volumes/Org/"))
 
+;; 展示内联图片
 (setq org-startup-with-inline-images t)
 
+;; Shift+方向键可以选择
 (setq org-support-shift-select t)
 
-(org-roam-db-autosync-mode)
+;; 打开自动同步
+;; (org-roam-db-autosync-mode)
 
 (defun my-org-prepare-archive (diary-root)
   "准备org-roam-directory, 如果不可读"
@@ -67,7 +70,7 @@
         ;; 新闻
         ("n" "news" plain "%?"
          :target (file+head "news/%<%Y/%m/%d/news-%Y-%m-%d>.org" 
-                            "#+title: ${title}\n#+filetags: :news:\n\n* 生词表\n\n* 新闻\n\n** WSJ\n\n** BBC\n\n** Bloomberg\n")
+                            "#+title: ${title}\n#+filetags: :news:\n#+startup: content\n\n* 生词表\n\n* 新闻\n\n** WSJ\n\n** BBC\n\n** Bloomberg\n")
          :unnarrowed t)
         ))
 
@@ -213,6 +216,14 @@
 
 ;; 全局禁用所有 Org 文件导出时的目录（TOC）
 (setq org-export-with-toc nil)
+
+;; 使用 dvisvgm 替代 dvipng，生成高清矢量公式
+(setq org-preview-latex-default-process 'dvisvgm)
+
+;; 设置预览Latex 时的图片大小（C-c C-x C-l）
+;;将 1.5 改为你觉得合适的大小，例如 2.0 或 2.5
+(setq org-format-latex-options (plist-put org-format-latex-options :scale 1.5))
+
 
 (define-key org-mode-map (kbd "C-c i m") #'my-org-insert-local-image)
 (define-key org-mode-map (kbd "C-c n i") #'org-roam-node-insert)
