@@ -11,6 +11,7 @@
 (require 'mew-mbox-msg)
 (require 'mew-mbox-proto)
 (require 'mew-mbox-buffer)
+(require 'cl-lib)
 
 (defcustom mew-mbox-imap-checker-proc "imapcheck"
   "*imap checker程序名."
@@ -112,7 +113,7 @@
 
 (defun mew-mbox-imap-filter-mbox (mbox filter)
   "匹配mbox和filter中每一个元素，如果匹配就返回nil，否则返回t"
-  (not (reduce (lambda (&optional x y) (or x y)) (mapcar  (lambda (x) (string-match x mbox)) filter ))))
+  (not (cl-reduce (lambda (&optional x y) (or x y)) (mapcar  (lambda (x) (string-match x mbox)) filter ))))
 
 (defun mew-mbox-imap-alist-export(buffer case alist plist name-filter new-filter)
   "export mbox的元数据到list的entry数据"
@@ -491,11 +492,11 @@ alist-old的mbox条目在alist-new中没有，则丢弃"
            (timestamp (current-time))
            (msg-id (mew-mbox-imap-load-msgid case mbox))
            (l-messages (mew-mbox-imap-get-message-count case mbox))
-           (r-messages (string-to-number (nth-value 0 val)))
-           (recent (string-to-number (nth-value 1 val)))
-           (uidnext (string-to-number (nth-value 2 val)))
-           (uidvalidity (string-to-number (nth-value 4 val)))
-           (unseen (string-to-number (nth-value 4 val))))
+           (r-messages (string-to-number (cl-nth-value 0 val)))
+           (recent (string-to-number (cl-nth-value 1 val)))
+           (uidnext (string-to-number (cl-nth-value 2 val)))
+           (uidvalidity (string-to-number (cl-nth-value 4 val)))
+           (unseen (string-to-number (cl-nth-value 4 val))))
       (while (not timestamp) (setq (timestamp (current-time)))) ;; current-time 有时返回nil?
       (vector 0 timestamp msg-id l-messages r-messages recent uidnext uidvalidity unseen))))
 
