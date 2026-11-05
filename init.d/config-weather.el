@@ -1,5 +1,5 @@
 ;; -*- lexical-binding: t; -*-
-;;;;;;;;;;;;;;;;获取天气
+;;获取天气
 (require 'wttrin)
 (require 'cl-lib)
 

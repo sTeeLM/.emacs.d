@@ -28,17 +28,17 @@
 				                (?' _ ?')
                                 (?\" _ ?\"))))
   (setq skeleton-pair t)
-  (local-set-key (kbd "(") 'skeleton-pair-insert-maybe)
-  (local-set-key (kbd "{") 'skeleton-pair-insert-maybe)
-  (local-set-key (kbd "'") 'skeleton-pair-insert-maybe)
-  (local-set-key (kbd "[") 'skeleton-pair-insert-maybe)
-  (local-set-key (kbd "\"") 'skeleton-pair-insert-maybe)
-  (local-set-key (kbd "<") 'skeleton-pair-insert-maybe)
+  (local-set-key (kbd "(") #'skeleton-pair-insert-maybe)
+  (local-set-key (kbd "{") #'skeleton-pair-insert-maybe)
+  (local-set-key (kbd "'") #'skeleton-pair-insert-maybe)
+  (local-set-key (kbd "[") #'skeleton-pair-insert-maybe)
+  (local-set-key (kbd "\"") #'skeleton-pair-insert-maybe)
+  (local-set-key (kbd "<") #'skeleton-pair-insert-maybe)
   )
-(add-hook 'c-ts-mode-hook 'my-mode-auto-pair-setup)
-(add-hook 'c++-ts-mode-hook 'my-mode-auto-pair-setup)
-(add-hook 'python-ts-mode-hook 'my-mode-auto-pair-setup)
-(add-hook 'emacs-lisp-mode-hook 'my-mode-auto-pair-setup)
+(add-hook 'c-ts-mode-hook #'my-mode-auto-pair-setup)
+(add-hook 'c++-ts-mode-hook #'my-mode-auto-pair-setup)
+(add-hook 'python-ts-mode-hook #'my-mode-auto-pair-setup)
+(add-hook 'emacs-lisp-mode-hook #'my-mode-auto-pair-setup)
 
 ;;设置各种语言的编码风格
 
@@ -55,8 +55,8 @@
   (turn-off-auto-fill)
   (xclip-mode 1)
   (setq backward-delete-char-untabify-method nil))
-(add-hook 'c-ts-mode-hook 'my-code-style-setup)
-(add-hook 'c++-ts-mode-hook 'my-code-style-setup)
+(add-hook 'c-ts-mode-hook #'my-code-style-setup)
+(add-hook 'c++-ts-mode-hook #'my-code-style-setup)
 
 (defun my-elisp-code-style-setup ()
   (message "my-elist-code-style run")
@@ -70,7 +70,7 @@
   (turn-off-auto-fill)
   (xclip-mode 1)
   (setq backward-delete-char-untabify-method nil))
-(add-hook 'emacs-lisp-mode-hook 'my-elisp-code-style-setup)
+(add-hook 'emacs-lisp-mode-hook #'my-elisp-code-style-setup)
 
 
 (defun my-python-code-style-setup ()
@@ -85,7 +85,7 @@
     (turn-off-auto-fill)
     (xclip-mode 1)
     (setq backward-delete-char-untabify-method nil)))
-(add-hook 'python-ts-mode-hook 'my-python-code-style-setup)
+(add-hook 'python-ts-mode-hook #'my-python-code-style-setup)
 
 
 ;; 代码补全
@@ -148,10 +148,10 @@
 (defun my-complete-elisp-setup ()
   (company-mode))
 
-(add-hook 'c-ts-mode-hook 'my-complete-c-setup)
-(add-hook 'c++-ts-mode-hook 'my-complete-c-setup)
-(add-hook 'python-ts-mode-hook 'my-complete-python-setup)
-(add-hook 'emacs-lisp-mode-hook 'my-complete-elisp-setup)
+(add-hook 'c-ts-mode-hook #'my-complete-c-setup)
+(add-hook 'c++-ts-mode-hook #'my-complete-c-setup)
+(add-hook 'python-ts-mode-hook #'my-complete-python-setup)
+(add-hook 'emacs-lisp-mode-hook #'my-complete-elisp-setup)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;其他一些杂项功能;;;;;;;;;;;;;;;;;;;;;
 ;; 一键格式化
@@ -160,7 +160,7 @@
   (indent-region (point-min) (point-max))
   (message "format successfully"))
 ;; 绑定到F4键
-(global-set-key (kbd "<f5>") 'indent-whole)
+(global-set-key (kbd "<f5>") #'indent-whole)
 
 ;; run-python C-d可以退出，并且进程推出后自动关闭buffer
 (defun kill-inferior-python ()
@@ -181,9 +181,9 @@
   (local-set-key (kbd "<down>") 'comint-next-input)
   (let ((process (get-buffer-process (current-buffer))))
     (when process
-      (set-process-sentinel process 'inferior-python-quit-function))))
+      (set-process-sentinel process #'inferior-python-quit-function))))
 
-(add-hook 'inferior-python-mode-hook 'my-inferior-python-mode-fun)
+(add-hook 'inferior-python-mode-hook #'my-inferior-python-mode-fun)
 
 ;; 在窗口底部弹一个小窗，运行交互式程序
 ;; 反复按可以打开－关闭－打开
@@ -217,13 +217,13 @@
 (defun toggle-python-mini-shell ()
   (interactive)
   (toggle-mini-shell-python "python" "python-mini-shell"))
-(global-set-key  (kbd "<f1>") 'toggle-python-mini-shell)
+(global-set-key  (kbd "<f1>") #'toggle-python-mini-shell)
 
 ;; CLisp 小窗 
 (defun toggle-clisp-mini-shell ()
   (interactive)
   (toggle-mini-shell "clisp" "clisp-mini-shell"))
-(global-set-key  (kbd "<f4>") 'toggle-clisp-mini-shell)
+(global-set-key  (kbd "<f4>") #'toggle-clisp-mini-shell)
 
 
 ;; Bash小窗
@@ -231,7 +231,7 @@
 (defun toggle-bash-mini-shell ()
   (interactive)
   (toggle-mini-shell "bash -i" "bash-mini-shell"))
-(global-set-key  (kbd "<f3>") 'toggle-bash-mini-shell)
+(global-set-key  (kbd "<f3>") #'toggle-bash-mini-shell)
 
 (require 'ielm)
 ;; elisp 小窗
@@ -259,10 +259,10 @@
   (local-set-key (kbd "<down>") 'comint-next-input)
   (let ((process (get-buffer-process (current-buffer))))
     (when process
-      (set-process-sentinel process 'inferior-emacs-lisp-quit-function))))
+      (set-process-sentinel process #'inferior-emacs-lisp-quit-function))))
 
 (add-hook 'inferior-emacs-lisp-mode-hook 'my-inferior-emacs-lisp-mode-fun)
-(global-set-key  (kbd "<f2>") 'toggle-elisp-mini-shell)
+(global-set-key  (kbd "<f2>") #'toggle-elisp-mini-shell)
 
 ;; 设置display-buffer-alist 确保小窗始终是小窗
 (defun my-mini-shell-buffer-p (buffer-name _action)
@@ -280,17 +280,17 @@
                (slot . 0)))
 
 ;; 快速打开*scratch* 和 *Message*
-(global-set-key  (kbd "<f6>") 'scratch-buffer) 
+(global-set-key  (kbd "<f6>") #'scratch-buffer) 
 
 (defun create-message-buffer ()
   (interactive)
   (switch-to-buffer (messages-buffer)))
 
-(global-set-key  (kbd "<f7>") 'create-message-buffer) 
+(global-set-key  (kbd "<f7>") #'create-message-buffer) 
 
 
 ;;; GIT magit
 (require 'magit)
-(global-set-key (kbd "C-x g") 'magit-status)
+(global-set-key (kbd "C-x g") #'magit-status)
 
 (provide 'config-programing)

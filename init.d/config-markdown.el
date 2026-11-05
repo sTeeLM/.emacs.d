@@ -109,18 +109,13 @@
 (defun my-md-hook ()
   (message "run my-md-hook")
   (markdown-live-preview-mode)
-;;  Bold字体使用mode-line的背景色
-;； (set-face-attribute 'markdown-bold-face nil :foreground  (face-background 'mode-line))
-;;  (set-face-attribute 'bold nil :foreground "#cf93a0")
-;;  (set-face-attribute 'markdown-bold-face nil :foreground "#ffff00")
-;;  (set-face-attribute 'bold nil :foreground "#ffff00")
   (turn-off-auto-fill)
-  (local-set-key (kbd "C-c C-s d") 'insert-current-date)
-  (local-set-key (kbd "C-c C-s m") 'markdown-insert-inline-image-from-file)
-  (local-set-key (kbd "C-c C-s M") 'markdown-insert-clickable-inline-image-from-file)
-  (local-set-key (kbd "C-c C-s L") 'markdown-insert-inline-link-from-file))
+  (local-set-key (kbd "C-c C-s d") #'insert-current-date)
+  (local-set-key (kbd "C-c C-s m") #'markdown-insert-inline-image-from-file)
+  (local-set-key (kbd "C-c C-s M") #'markdown-insert-clickable-inline-image-from-file)
+  (local-set-key (kbd "C-c C-s L") #'markdown-insert-inline-link-from-file))
 
-(add-hook 'markdown-mode-hook 'my-md-hook)
+(add-hook 'markdown-mode-hook #'my-md-hook)
 
 ;; Markdown可以预览
 ;(custom-set-variables

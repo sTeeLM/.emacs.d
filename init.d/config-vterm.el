@@ -1,7 +1,7 @@
 ;; -*- lexical-binding: t; -*-
+;; VTERM 相关配置
 (require 'vterm)
 (require 'vterm-toggle)
-
 
 ;; 显示完整路径
 (setq vterm-buffer-name-string "vterm %s")
@@ -21,14 +21,7 @@
   (setq vterm-timer-delay nil)
   (define-key vterm-mode-map (kbd "C-c C-SPC") #'toggle-input-method))
 
-(add-hook 'vterm-mode-hook 'my-vterm-mode-fun)
-
-                                        ;
-;;(lambda ()
-;      ;; C-x is the prefix command, rather than C-c
-;      (term-set-escape-char ?\C-x)
-;      (define-key term-raw-map "\M-y" 'yank-pop)
-;      (define-key term-raw-map "\M-w" 'kill-ring-save)))
+(add-hook 'vterm-mode-hook #'my-vterm-mode-fun)
 
 
 (add-to-list 'vterm-eval-cmds '("scratch" scratch-buffer))
@@ -36,7 +29,7 @@
 (add-to-list 'vterm-eval-cmds '("find-files" vterm-batch-find-files))
 
 ;; 快速打开vterm
-(global-set-key  (kbd "<f19>") 'vterm-toggle) 
+(global-set-key  (kbd "<f19>") #'vterm-toggle) 
 
 (provide 'config-vterm)
 

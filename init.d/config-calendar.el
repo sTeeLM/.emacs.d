@@ -4,7 +4,7 @@
 (require 'calfw-cal)
 (require 'calendar)
 (require 'icalendar)
-(require 'cl)
+(require 'cl-lib)
 
 (defun cal-view-entries (&Optional arg)
   (interactive "p")
@@ -16,6 +16,7 @@
 (setq calendar-latitude +39.54)
 (setq calendar-longitude +116.28)
 (setq calendar-location-name "北京")
+
 ;; 禁止DST
 (setq calendar-daylight-savings-starts nil)
 (setq calendar-daylight-savings-ends nil)
@@ -65,10 +66,10 @@
 
 (defun my-calendar-hook()
   (calendar-mark-holidays)
-  (local-set-key (kbd "d") 'cal-view-entries)
+  (local-set-key (kbd "d") #'cal-view-entries)
   (message "my-calendar-hook hook run"))
 
-(add-hook 'calendar-mode-hook 'my-calendar-hook)
+(add-hook 'calendar-mode-hook #'my-calendar-hook)
 
 
 ;; 为calfw添加一个外挂，原有的calfw-ical不能支持循环日历
@@ -145,7 +146,7 @@ daylight好像有bug"
 
 (defun calfw-cal-create-source-from-ical-url (name url &optional color auth-user)
   "Create diary calendar source."
- (lexical-let ((url url) (name name) (auth-user auth-user))
+ (let ((url url) (name name) (auth-user auth-user))
   (make-calfw-source
    :name (concat name)
    :color (or color "SaddleBrown")
@@ -215,8 +216,8 @@ The footer is rendered based on the SOURCES."
      spaces
      whole-text)))
 
-(keymap-set calfw-calendar-mode-map "d"  'calfw-cal-view-diary)
-(keymap-set calfw-calendar-mode-map "R"  'calfw-cal-clear-cache-refresh)
+(keymap-set calfw-calendar-mode-map "d"  #'calfw-cal-view-diary)
+(keymap-set calfw-calendar-mode-map "R"  #'calfw-cal-clear-cache-refresh)
 
 (defun cal ()
   (interactive)

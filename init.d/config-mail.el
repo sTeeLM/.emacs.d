@@ -6,7 +6,6 @@
 ;; 添加可执行文件路径（mewdecode等等）
 (add-to-list 'exec-path "~/.emacs.d/plugin.d/mew-bin")
 
-(add-to-list 'load-path "~/.emacs.d/plugin.d/mew-mbox")
 (require 'mew-mbox)
 (setq mew-mbox-max-level 3)
 (setq mew-mbox-imap-update-interval 300) 
@@ -36,7 +35,7 @@
 (defun play-new-mail-sound ()
   (message "New mail sound!"))
 
-(setq mew-mbox-biff-new-mail-sound-fun 'play-new-mail-sound)
+(setq mew-mbox-biff-new-mail-sound-fun #'play-new-mail-sound)
 
 ;;让mew执行之后打开mew-mbox提供的邮箱列表
 (defun mew-after-hook (x)
@@ -288,8 +287,8 @@
 (setq mew-cite-format "On %s %s wrote:\n\n")
 (setq mew-signature-as-lastpart t)
 (setq mew-signature-insert-last t)
-(add-hook 'mew-before-cite-hook 'mew-header-goto-body)
-(add-hook 'mew-draft-mode-newdraft-hook 'mew-draft-insert-signature)
+(add-hook 'mew-before-cite-hook #'mew-header-goto-body)
+(add-hook 'mew-draft-mode-newdraft-hook #'mew-draft-insert-signature)
 
 ;; 加密和签名
 ;;(setq mew-pgp-ascii-suffix "84599A3C")

@@ -1,7 +1,6 @@
 ;; -*- lexical-binding: t; -*-
 ;;;; 设置编辑环境
 ;; 设置为中文简体语言环境
-;(set-language-environment 'Chinese-GB18030)
 (set-language-environment 'UTF-8)
 
 ;; 设置emacs 使用 utf-8
@@ -57,7 +56,6 @@
 ;;(pyim-basedict-enable)   ; 拼音词库，五笔用户 *不需要* 此行设置
 
 ;; 加载 bigdict 拼音词库。
-;;(add-to-list 'load-path "~/.emacs.d/plugin.d/pyim-bigdict")
 ;;(require 'pyim-bigdict)
 ;;(pyim-bigdict-enable)  ; 拼音词库，五笔用户 *不需要* 此行设置 
 
@@ -122,7 +120,7 @@
    :background (face-background 'mode-line)
    :foreground (face-foreground 'mode-line)))
 
-(add-hook 'server-after-make-frame-hook 'set-im-face-after-frame-creation)
+(add-hook 'server-after-make-frame-hook #'set-im-face-after-frame-creation)
 
 ;; 其他的魔法设置
 (setq rime-disable-predicates
@@ -139,8 +137,8 @@
 
 ;; 在MACOS的系统中取消了C-SPC，我们把这个按键组合绑定为切换输入
 ;; 不知道为什么C-SPC和C-@区分不开
-(global-set-key (kbd "C-SPC") 'toggle-input-method)
-(global-set-key (kbd "C-@") 'toggle-input-method)
+(global-set-key (kbd "C-SPC") #'toggle-input-method)
+(global-set-key (kbd "C-@") #'toggle-input-method)
 
 
 (provide 'config-lang)

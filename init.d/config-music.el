@@ -1,8 +1,6 @@
 ;;音乐播放  -*- lexical-binding: t; -*-
 
 ;; 使用自研的DMP
-(add-to-list 'load-path "~/.emacs.d/plugin.d/dmp")
-
 (require 'dmp)
 
 ;; 设置配置文件路径

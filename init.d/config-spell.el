@@ -34,7 +34,7 @@
             (call-process "/bin/sh" nil nil nil "-c"  (format "%s '%s'" say-program word))))))
      (t (user-error (format "Unsupported OS: %s" system-type))))))
 
-(global-set-key (kbd "C-c p") 'pronounce-word)
+(global-set-key (kbd "C-c p") #'pronounce-word)
 
 
 (provide 'config-spell) 

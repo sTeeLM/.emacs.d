@@ -3,6 +3,7 @@
 ;; 自定义theme
 (add-to-list 'custom-theme-load-path "~/.emacs.d/themes/solaris-theme-emacs/")
 (add-to-list 'load-path "~/.emacs.d/themes/solaris-theme-emacs/")
+
 ;; 先装载一个基本的
 (load-theme 'classic t)
 
@@ -53,39 +54,6 @@
 ;; (set-face-background 'mode-line "cyan")
 
 
-(set-scroll-bar-mode nil)
-;;取消滚动栏
-
-;;(customize-set-variable 'scroll-bar-mode 'right))
-;;设置滚动栏在窗口右侧，而默认是在左侧
-
-(tool-bar-mode -1)
-;;取消工具栏
-
-(menu-bar-mode -1)
-;;取消菜单
-
-;;启动设置
-;;(setq default-frame-alist
-;;            '((vertical-scroll-bars)
-;;              (top . 25)
-;;               (left . 45)
-;;               (width . 120)
-;;               (height . 40)
-;;               (background-color . "black")
-;;               (foreground-color . "grey")
-;;               (cursor-color . "gold1")
-;;               (mouse-color . "gold1")
-;;               (tool-bar-lines . 0)
-;;               (menu-bar-lines . 1)
-;;               (right-fringe)
-;;               (left-fringe)))
-
-;;启动自动最大化(数据自己调整，注意格式，如(top . 0)，圆点前后都要留有空格)
-(setq default-frame-alist '((vertical-scroll-bars) (fullscreen . maximized)))
-;; 如果你需要“全屏/无边框”（类似看电影的完全置顶全屏），可以改用下面这行：
-;; (add-to-list 'default-frame-alist '(fullscreen . fullboth))
-
 (display-time-mode 1);;启用时间显示设置，在minibuffer上面的那个杠上
 (setq display-time-24hr-format t);;时间使用24小时制
 (setq display-time-day-and-date t);;时间显示包括日期和具体时间
@@ -120,73 +88,5 @@
 ;; 使用`\\[mew]'打开邮件，使用`\\[cal]'打开日历，使用`\\[dmp]'打开音乐\n\
 ;; 祝你有一个好心情！\n\
 ")
-
-
-;; ;;添加ibuffer作为buffer list的替代
-(require 'ibuffer)
-(require 'ibuf-ext)
-;;分组的定义
-(setq ibuffer-diary-markdown "index.md")
-(setq ibuffer-diary-preview "index.html")
-
-(setq ibuffer-saved-filter-groups
-      (quote (("default"
-               ("Dired"    (mode  . dired-mode))    ; Filter by mode
-               ("Music"    (or
-                            (mode . dmp-player-mode)
-                            (mode . dmp-table-mode)))
-               ("Mail"     (or                                  ; Or multiple!
-                            (mode . mew-mbox-mode)
-                            (mode . mew-summary-mode)
-                            (mode . mew-mbox-log-mode)
-                            (mode . mew-message-mode)))
-               ("Term"     (or                                  ; Or multiple!
-                            (mode . vterm-mode)
-                            (mode . term-mode)
-                            (mode . shell-mode)
-                            (mode . inferior-python-mode)
-                            (mode . inferior-emacs-lisp-mode)))
-               ("Calendar" (or                                  ; Or multiple!
-                            (mode . calendar-mode)
-                            (mode . calfw-calendar-mode)
-                            (mode . calfw-details-mode)))
-               ("Journal"  (name . "^journal-[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}\\.org$"))
-               ("Stars"    (starred-name))                  ; Group *starred*
-               ("Unsaved"  (modified))                      ; All unsaved buffers
-               ))))
-;; 默认不展示空分组
-(setq ibuffer-show-empty-filter-groups t)
-
-;; Tell ibuffer to load the group automatically
-(defun my-ibuffer-hook ()
-  (ibuffer-switch-to-saved-filter-groups "default"))
-
-(add-hook 'ibuffer-mode-hook 'my-ibuffer-hook)
-
-;; 原来展示buffer list，现在展示ibuffer
-(global-set-key (kbd "C-x C-b") 'ibuffer)
-
-;; 保存一个窗口的位置，从而可以快速恢复
-(defun save-windows-dispos (arg)
-  (interactive "cSelect Register To Save:")
-  (window-configuration-to-register arg)
-  (message "Windows disposition saved to '%c'" arg))
-
-(defun load-windows-dispos (arg)
-  (interactive "cSelect Register To Load:")
-  (jump-to-register arg)
-  (message "Windows disposition loaded from '%c'" arg))
-
-(global-set-key (kbd "<f10>") 'save-windows-dispos)              
-
-(global-set-key (kbd "<f11>") 'load-windows-dispos)
-
-;; 将一个窗口锁定，永远显示
-(define-minor-mode locked-buffer-mode
-  "Make the current window always display this buffer."
-  :lighter " Locked"
-  (set-window-dedicated-p (selected-window) locked-buffer-mode))
-
-(global-set-key (kbd "<f12>") 'locked-buffer-mode)
 
 (provide 'config-interface)

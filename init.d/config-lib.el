@@ -75,7 +75,7 @@
   (message "%s quit: %s" process-name (replace-regexp-in-string "\n$" "" msg))
   (kill-buffer (current-buffer)))
 
-(advice-add 'term-handle-exit :after 'my-term-handle-exit)
+(advice-add 'term-handle-exit :after #'my-term-handle-exit)
 
 (defun term-run-command (shell-command-string buffer-name &optional show)
   "在term里运行一个shell命令"

@@ -7,10 +7,9 @@
 (require 'org-preview-html)
 (require 'org-roam-export)
 
-(defvar my-org-max-wait-cnt 10)
-
 (define-error 'prepare-org-archive-error "can not prepare org archive")
 
+;; Org 的基础目录
 (setq org-roam-directory (file-truename "/Volumes/Org/"))
 
 ;; 展示内联图片
@@ -21,6 +20,10 @@
 
 ;; 打开自动同步
 ;; (org-roam-db-autosync-mode)
+
+;; 打开Org 时最长等待次数
+(defvar my-org-max-wait-cnt 10)
+
 
 (defun my-org-prepare-archive (diary-root)
   "准备org-roam-directory, 如果不可读"
@@ -44,14 +47,13 @@
     ready))
 
 
-;; 不能直接调用get-city-weather-string
+;; 填充weather和date
 (defvar my-city-weather-str "未知天气")
 (defvar my-date-str "未知星期")
 (cl-defmethod org-roam-node-weather
   ((node org-roam-node)) my-city-weather-str)
 (cl-defmethod org-roam-node-date
   ((node org-roam-node)) my-date-str)
-
 
 ;;节点配置
 (setq org-roam-capture-templates
@@ -182,10 +184,11 @@
 ;; org-download 配置
 (setq-default org-download-method 'directory)
 
-(defun my-org-download-dir-function ()
-    "动态计算图片保存路径。保存在该目录下的 assets/ 文件夹中。"
-    (let ((current-file (buffer-file-name)))
-      (concat (file-name-directory current-file) "assets")))
+;; 设置文件下载目录为assets
+(setq-default org-download-image-dir "./assets")
+
+;; 不包含headline
+(setq-default org-download-heading-lvl nil)
 
 ;; 优化图片在 Org-mode 中的物理显示文件名
 ;; 让复制过来的图片以 "年-月-日_时分秒.xxx" 命名，防止重名覆盖
@@ -197,9 +200,16 @@
 (defun my-org-insert-local-image (image-file)
   "从本地文件插入某一个图片"
   (interactive "fImage File: ")
-  (let ((org-download-image-dir (my-org-download-dir-function))
-        (org-download-heading-lvl nil))
-    (org-download-image (format "file://%s" (expand-file-name image-file)))))
+  (org-download-image (format "file://%s" (expand-file-name image-file))))
+
+;; 让下面的设定图片大小可以生效
+(setq org-image-actual-width nil)
+
+;; 设定图片大小
+(setq org-download-annotate-function
+      (lambda (link)
+        (concat (org-download-annotate-default link)
+                (format "#+ATTR_ORG: :width 600\n#+ATTR_HTML: :width 600px\n#+ATTR_LATEX: :width 0.6\\textwidth\n"))))
 
 
 ;; 设置preview, 在保存的时候刷新
@@ -224,6 +234,17 @@
 ;;将 1.5 改为你觉得合适的大小，例如 2.0 或 2.5
 (setq org-format-latex-options (plist-put org-format-latex-options :scale 1.5))
 
+;; 修改heading的文字大小
+(setq my-org-face-settings
+      '((org-document-title :height 1.1 :weight bold)
+        (org-level-1        :height 1.1 :weight bold)
+        (org-level-2        :height 1.0 :weight semibold)
+        (org-level-3        :height 1.0 :weight normal)
+        (org-level-4        :height 1.0 :weight normal)
+        (org-level-5        :height 1.0 :weight normal)
+        (org-level-6        :height 1.0 :weight normal)
+        (org-level-7        :height 1.0 :weight normal)
+        (org-level-8        :height 1.0 :weight normal)))
 
 (define-key org-mode-map (kbd "C-c i m") #'my-org-insert-local-image)
 (define-key org-mode-map (kbd "C-c n i") #'org-roam-node-insert)
@@ -232,6 +253,11 @@
 (define-key org-mode-map (kbd "C-c c l") #'org-preview-html-mode)
 
 (defun my-org-mode-hook ()
+  (dolist (setting my-org-face-settings)
+    (let ((face (car setting))          ; 获取 Face 名称，例如 'org-level-1
+          (attrs (cdr setting)))        ; 获取后面的所有属性列表，例如 '(:height 1.4 :weight bold)
+      ;; 使用 apply 将属性列表解包传给 set-face-attribute
+      (apply #'set-face-attribute face nil attrs)))
   (visual-line-mode))
 
 (add-hook 'org-mode-hook #'my-org-mode-hook)

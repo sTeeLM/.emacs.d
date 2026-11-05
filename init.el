@@ -12,8 +12,14 @@
 
 (setq default-directory "~/")
 
+;;安装源
+(require 'config-package)
+
 ;;库
 (require 'config-lib)
+
+;;系统设置
+(require 'config-system)
 
 ;;语言设置
 (require 'config-lang)
@@ -21,17 +27,10 @@
 ;;窗口界面设置
 (require 'config-interface)
 
-;;系统设置
-(require 'config-system)
-
-;;安装源
-(require 'config-package)
-
 ;;字体设置
 (require 'config-font) 
 
-
-;;天气
+;;天气设置
 (require 'config-weather)
 
 ;;音乐设置
@@ -49,7 +48,7 @@
 ;;字典设置
 (require 'config-dictionary)
 
-;;阅读器
+;;阅读器设置
 (require 'config-spell)
 
 ;;Markdown设置
@@ -61,3 +60,5 @@
 ;;日历设置
 (require 'config-calendar)
 
+;;配置文件编辑
+(require 'config-edit-config)

@@ -1,6 +1,8 @@
 ;; -*- lexical-binding: t; -*-
+;; 系统级别配置
+
 ;; 使用TCP server
-(setq server-use-tcp t)
+;;(setq server-use-tcp t)
 
 ;; 使用Option发送meta
 (setq x-alt-keysym 'meta)
@@ -9,16 +11,16 @@
 (setq x-meta-keysym 'super)
 
 ;; 绑定 Command + C (s-c) 为复制选区（M-w）
-(global-set-key (kbd "s-c") 'kill-ring-save)
+(global-set-key (kbd "s-c") #'kill-ring-save)
 
 ;; 绑定 Command + V (s-v) 为粘贴选区（C-y）
-(global-set-key (kbd "s-v") 'yank)
+(global-set-key (kbd "s-v") #'yank)
 
 ;; 绑定 Command + X (s-x) 为剪切选区（C-w）
-(global-set-key (kbd "s-x") 'kill-region)
+(global-set-key (kbd "s-x") #'kill-region)
 
 ;; 绑定 Command + A (s-a) 为全选当前 Buffer
-(global-set-key (kbd "s-a") 'mark-whole-buffer)
+(global-set-key (kbd "s-a") #'mark-whole-buffer)
 
 ;;设置打开文件的缺省路径
 (setq default-directory "~/")
@@ -65,7 +67,7 @@
 
 ;; 使用xclip-mode，打通系统剪切版
 (require 'xclip)
-(add-hook 'text-mode-hook 'xclip-mode)
+(add-hook 'text-mode-hook #'xclip-mode)
 
 ;;打开括号匹配显示模式
 (show-paren-mode t)
@@ -87,7 +89,7 @@
 
 ;;当你在shell、telnet、w3m等模式下时，必然碰到过要输入密码的情况,此时加密显出你的密码
 (add-hook 'comint-output-filter-functions
-      'comint-watch-for-password-prompt)
+      #'comint-watch-for-password-prompt)
 
 ;; 设定不产生备份文件
 (setq make-backup-files nil)
@@ -102,7 +104,7 @@
 ;; (setq backup-directory-alist '(("." . "~/backups")));;设置备份文件的路径
 ;; (setq backup-by-copying t);;备份设置方法，直接拷贝
 
-;;自动保存模式
+;;关闭自动保存模式
 (setq auto-save-mode nil)
 
 ;; 不生成临时文件
@@ -117,8 +119,8 @@
 (put 'downcase-region 'disabled nil)
 (put 'LaTeX-hide-environment 'disabled nil)
 
-(setq x-select-enable-clipboard t)
 ;;允许emacs和外部其他程序的粘贴
+(setq x-select-enable-clipboard t)
 
 ;;使用鼠标中键可以粘贴
 (setq mouse-yank-at-point t)
@@ -139,7 +141,6 @@
 ;; 当浏览 man page 时，直接跳转到 man buffer。
 (setq man-notify-method 'pushy)
 
-
 ;;Emacs 21 中已经是缺省设置。按 C-n 或向下键时不添加新行。
 (setq next-line-add-newlines nil)
 
@@ -153,7 +154,7 @@
 
 ;; C-x C-d 不调用ido-list-directory而是调用dired
 (require 'dired)
-(global-set-key (kbd "C-x C-d") 'ido-dired)
+(global-set-key (kbd "C-x C-d") #'ido-dired)
 
 ;; 不自动保存打开文件
 (desktop-save-mode 0)
@@ -167,6 +168,19 @@
     (add-to-list 'load-path default-directory)
     (normal-top-level-add-subdirs-to-load-path)))
 
+;; 加载plugin.d中的所有库
+(let ((default-directory (expand-file-name "~/.emacs.d/plugin.d/")))
+  (when (file-directory-p default-directory)
+    (add-to-list 'load-path default-directory)
+    (normal-top-level-add-subdirs-to-load-path)))
+
+;; 加载themes中的所有库
+(let ((default-directory (expand-file-name "~/.emacs.d/themes/")))
+  (when (file-directory-p default-directory)
+    (add-to-list 'load-path default-directory)
+    (normal-top-level-add-subdirs-to-load-path)))
+
+
 ;; 关闭一些警告
 (with-eval-after-load 'warnings
   (add-to-list 'warning-suppress-types '(undo discard-info)))
@@ -178,10 +192,83 @@
 (which-key-mode)
 
 ;;设置M-g为goto-line
-(global-set-key (kbd "M-g") 'goto-line)
+(global-set-key (kbd "M-g") #'goto-line)
 
 ;;M+space键设为mark
-(global-set-key (kbd "M-SPC") 'set-mark-command)
+(global-set-key (kbd "M-SPC") #'set-mark-command)
 
+;; 禁用 Ctrl + 鼠标滚轮向上滚动（放大字体）
+(global-unset-key (kbd "<C-mouse-1>")) ; 针对部分旧版本或特定系统
+(global-unset-key (kbd "<C-mouse-4>")) ; Linux 下的滚轮向上
+(global-unset-key (kbd "<C-wheel-up>")) ; Windows/macOS 下的滚轮向上
+
+;; 禁用 Ctrl + 鼠标滚轮向下滚动（缩小字体）
+(global-unset-key (kbd "<C-mouse-5>")) ; Linux 下的滚轮向下
+(global-unset-key (kbd "<C-wheel-down>")) ; Windows/macOS 下的滚轮向下
+
+;;添加ibuffer作为buffer list的替代
+(require 'ibuffer)
+(require 'ibuf-ext)
+;;分组的定义
+
+(setq ibuffer-saved-filter-groups
+      (quote (("default"
+               ("Dired"    (mode  . dired-mode))    ; Filter by mode
+               ("Music"    (or
+                            (mode . dmp-player-mode)
+                            (mode . dmp-table-mode)))
+               ("Mail"     (or                                  ; Or multiple!
+                            (mode . mew-mbox-mode)
+                            (mode . mew-summary-mode)
+                            (mode . mew-mbox-log-mode)
+                            (mode . mew-message-mode)))
+               ("Term"     (or                                  ; Or multiple!
+                            (mode . vterm-mode)
+                            (mode . term-mode)
+                            (mode . shell-mode)
+                            (mode . inferior-python-mode)
+                            (mode . inferior-emacs-lisp-mode)))
+               ("Calendar" (or                                  ; Or multiple!
+                            (mode . calendar-mode)
+                            (mode . calfw-calendar-mode)
+                            (mode . calfw-details-mode)))
+               ("Journal"  (name . "^journal-[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}\\.org$"))
+               ("Stars"    (starred-name))                  ; Group *starred*
+               ("Unsaved"  (modified))                      ; All unsaved buffers
+               ))))
+;; 默认不展示空分组
+(setq ibuffer-show-empty-filter-groups t)
+
+;; Tell ibuffer to load the group automatically
+(defun my-ibuffer-hook ()
+  (ibuffer-switch-to-saved-filter-groups "default"))
+
+(add-hook 'ibuffer-mode-hook #'my-ibuffer-hook)
+
+;; 原来展示buffer list，现在展示ibuffer
+(global-set-key (kbd "C-x C-b") #'ibuffer)
+
+;; 保存一个窗口的位置，从而可以快速恢复
+(defun save-windows-dispos (arg)
+  (interactive "cSelect Register To Save:")
+  (window-configuration-to-register arg)
+  (message "Windows disposition saved to '%c'" arg))
+
+(defun load-windows-dispos (arg)
+  (interactive "cSelect Register To Load:")
+  (jump-to-register arg)
+  (message "Windows disposition loaded from '%c'" arg))
+
+(global-set-key (kbd "<f10>") #'save-windows-dispos)              
+
+(global-set-key (kbd "<f11>") #'load-windows-dispos)
+
+;; 将一个窗口锁定，永远显示
+(define-minor-mode locked-buffer-mode
+  "Make the current window always display this buffer."
+  :lighter " Locked"
+  (set-window-dedicated-p (selected-window) locked-buffer-mode))
+
+(global-set-key (kbd "<f12>") #'locked-buffer-mode)
 
 (provide 'config-system)
