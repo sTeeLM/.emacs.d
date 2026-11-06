@@ -23,10 +23,16 @@
 
 (add-hook 'vterm-mode-hook #'my-vterm-mode-fun)
 
-
 (add-to-list 'vterm-eval-cmds '("scratch" scratch-buffer))
 
 (add-to-list 'vterm-eval-cmds '("find-files" vterm-batch-find-files))
+
+;; vterm-toggle避开Music Player，因为这个buffer也是从vterm-mode派生而来
+(defun my-vterm-toggle-togglable-buffer-test (buffer)
+  (not (equal dmp-player-buffer-name (buffer-name buffer))))
+
+(add-to-list 'vterm-toggle-togglable-buffer-functions
+             #'my-vterm-toggle-togglable-buffer-test)
 
 ;; 快速打开vterm
 (global-set-key  (kbd "<f19>") #'vterm-toggle) 

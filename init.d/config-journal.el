@@ -72,7 +72,7 @@
         ;; 新闻
         ("n" "news" plain "%?"
          :target (file+head "news/%<%Y/%m/%d/news-%Y-%m-%d>.org" 
-                            "#+title: ${title}\n#+filetags: :news:\n#+startup: content\n\n* 生词表\n\n* 新闻\n\n** WSJ\n\n** BBC\n\n** Bloomberg\n")
+                            "#+title: ${title}\n#+filetags: :news:\n#+startup: content\n\n* 笔记\n\n* 生词表\n\n* 新闻\n\n** WSJ\n\n** BBC\n\n** Bloomberg\n")
          :unnarrowed t)
         ))
 
@@ -108,7 +108,9 @@
         (message "错误：未在 org-roam-capture-templates 中找到键为 \"%s\" 的模板！" key)
       
       (if (and target-node (org-roam-node-file target-node))
-          (org-roam-node-visit target-node t)
+          (progn
+            (message "found %s" title)
+            (org-roam-node-visit target-node t))
         
         (org-roam-capture-
          :node (org-roam-node-create :title title)
@@ -211,6 +213,8 @@
         (concat (org-download-annotate-default link)
                 (format "#+ATTR_ORG: :width 600\n#+ATTR_HTML: :width 600px\n#+ATTR_LATEX: :width 0.6\\textwidth\n"))))
 
+;; 使用外部命令curl下载，忽略ssl证书的合法性检查
+(setq org-download-backend "curl -skLS \"%s\" -o \"%s\" --connect-timeout 30")
 
 ;; 设置preview, 在保存的时候刷新
 (setq org-preview-html-refresh 'save)
@@ -258,6 +262,7 @@
           (attrs (cdr setting)))        ; 获取后面的所有属性列表，例如 '(:height 1.4 :weight bold)
       ;; 使用 apply 将属性列表解包传给 set-face-attribute
       (apply #'set-face-attribute face nil attrs)))
+  (valign-mode) ;; 即使表格中有国际音标，也强制对齐
   (visual-line-mode))
 
 (add-hook 'org-mode-hook #'my-org-mode-hook)
