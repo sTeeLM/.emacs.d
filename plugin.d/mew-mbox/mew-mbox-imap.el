@@ -299,7 +299,7 @@ alist-old的mbox条目在alist-new中没有，则丢弃"
                 (alist (mew-mbox-buffer-get-property buffer 'mbox-alist)))
             (dotimes (i (- mew-mbox-imap-checker-max-background-count process-cnt))
               (setq mbox (mew-mbox-imap-todo-next buffer))
-              (when mbox
+              (when mboxew
                 (setq process-slot (mew-mbox-start-upgrade-process-inter buffer mbox 'background))
                 (when process-slot
                   (push process-slot process-alist)
@@ -356,34 +356,35 @@ alist-old的mbox条目在alist-new中没有，则丢弃"
           (type (mew-mbox-imap-checker-get proc "type"))
           (proc-status (process-status proc))
           (proc-exit-code (process-exit-status proc)))
-    (with-mutex mutex
-      (let ((alist (mew-mbox-buffer-get-property buffer 'mbox-alist))
-            (plist (mew-mbox-buffer-get-property buffer 'process-alist))
-            (mbox-next) (process-slot))
-        (mew-mbox-log-debug "[sentinel %s] '%s:%s' output '%s'"
-                            proc case mbox output)
-        (cond
-         ((or (eq proc-status 'run) (eq proc-status 'stop))
-          ((mew-mbox-log-info "[checker %s:%s %s] still running or stopped, kill it" case mbox type))
-          (kill-process proc))
-         ((eq proc-status 'signal)
-          (mew-mbox-log-info "[checker %s:%s %s] killed with %d" case mbox type proc-exit-code))
-         ((eq proc-status 'exit)
-          (mew-mbox-log-info "[checker %s:%s %s] exited with %d" case mbox type  proc-exit-code)
-          (if (= 0 proc-exit-code)
-              (let ((val (mew-mbox-imap-checker-parse case mbox output)))
-                (if val (mew-mbox-imap-alist-update alist mbox val)
-                  (mew-mbox-log-warn "[checker %s:%s %s] output parse error" case mbox type output)))
-            (mew-mbox-log-warn "[checker %s:%s %s] error output %s" case mbox type output))))
-        (setq plist (assoc-delete-all mbox plist 'string=))
-        (mew-mbox-log-debug "plist cnt %d" (mew-mbox-count-upgrade-process plist 'background))
-        (when (eq 'background type) ;; 只有后台进程结束后，才启动新的
-          (setq mbox-next (mew-mbox-imap-todo-next buffer))
-          (when mbox-next ;; 还有mbox可以更新，启动下一个更新进程
-            (setq process-slot (mew-mbox-start-upgrade-process-inter buffer mbox-next 'background))
-            (when process-slot
-              (push process-slot plist))))     
-        (mew-mbox-buffer-set-property buffer 'process-alist plist)))))
+    (when (and buffer mutex)
+      (with-mutex mutex
+        (let ((alist (mew-mbox-buffer-get-property buffer 'mbox-alist))
+              (plist (mew-mbox-buffer-get-property buffer 'process-alist))
+              (mbox-next) (process-slot))
+          (mew-mbox-log-debug "[sentinel %s] '%s:%s' output '%s'"
+                              proc case mbox output)
+          (cond
+           ((or (eq proc-status 'run) (eq proc-status 'stop))
+            ((mew-mbox-log-info "[checker %s:%s %s] still running or stopped, kill it" case mbox type))
+            (kill-process proc))
+           ((eq proc-status 'signal)
+            (mew-mbox-log-info "[checker %s:%s %s] killed with %d" case mbox type proc-exit-code))
+           ((eq proc-status 'exit)
+            (mew-mbox-log-info "[checker %s:%s %s] exited with %d" case mbox type  proc-exit-code)
+            (if (= 0 proc-exit-code)
+                (let ((val (mew-mbox-imap-checker-parse case mbox output)))
+                  (if val (mew-mbox-imap-alist-update alist mbox val)
+                    (mew-mbox-log-warn "[checker %s:%s %s] output parse error" case mbox type output)))
+              (mew-mbox-log-warn "[checker %s:%s %s] error output %s" case mbox type output))))
+          (setq plist (assoc-delete-all mbox plist 'string=))
+          (mew-mbox-log-debug "plist cnt %d" (mew-mbox-count-upgrade-process plist 'background))
+          (when (eq 'background type) ;; 只有后台进程结束后，才启动新的
+            (setq mbox-next (mew-mbox-imap-todo-next buffer))
+            (when mbox-next ;; 还有mbox可以更新，启动下一个更新进程
+              (setq process-slot (mew-mbox-start-upgrade-process-inter buffer mbox-next 'background))
+              (when process-slot
+                (push process-slot plist))))     
+          (mew-mbox-buffer-set-property buffer 'process-alist plist))))))
 
 (defun mew-mbox-imap-checker-filter (proc string)
   (let ((output  (mew-mbox-imap-checker-get proc "output")))

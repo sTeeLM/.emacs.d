@@ -157,7 +157,7 @@
     ;; 1. 遍历整个文档查找 _xx_ 格式的单词
     (save-excursion
       (goto-char (point-min))
-      (while (re-search-forward "_\\([^_\n]+\\)_" nil t)
+      (while (re-search-forward "\\_<_\\([^_\n]+\\)_\\_>" nil t)
         (let ((word (string-trim (match-string-no-properties 1))))
           ;; 2. 自动去重：如果哈希表中没有该单词，且单词不为空，则加入列表
           (when (and (not (string-empty-p word))
@@ -199,10 +199,35 @@
 ;; 开启行内图片自动显示
 (setq org-download-display-inline-images t)
 
-(defun my-org-insert-local-image (image-file)
+(defun my-org-insert-local-image ()
   "从本地文件插入某一个图片"
-  (interactive "fImage File: ")
-  (org-download-image (format "file://%s" (expand-file-name image-file))))
+  (interactive)
+  (let (chosen-path)
+    (cond
+     ;; macOS 系统：调用原生 AppleScript 媒体选择面板
+     ((eq system-type 'darwin)
+      (let* ((script "tell application (path to frontmost application as text) to posix path of (choose file of type {\"public.image\"} with prompt \"请选择照片:\")")
+             (cmd (format "osascript -e '%s'" script))
+             ;; exit-code 为 0 表示成功，非 0（通常是 1）表示用户取消或出错
+             (exit-status (call-process-get-std cmd)))
+        (when (equal (car exit-status) 0)
+          (setq chosen-path (string-trim-right (cadr exit-status))))))
+     ;; 其他系统：通过 Minibuffer (Minibar) 交互式选择图片
+     (t
+      (let ((file (read-file-name "选择图片文件: " nil nil t nil
+                                  (lambda (name)
+                                    (or (file-directory-p name)
+                                        (string-match-p (image-file-name-regexp) name))))))
+        (when (and file (file-exists-p file) (not (file-directory-p file)))
+          (setq chosen-path (expand-file-name file))))))
+
+    ;; 统一处理结果：如果成功获取到路径，则插入到光标处
+    (if (and chosen-path (not (string-empty-p chosen-path)))
+        (progn
+          (org-download-image (format "file://%s" (expand-file-name chosen-path)))
+          (message "已插入图片路径: %s" chosen-path))
+      (message "已取消选择"))))
+
 
 ;; 让下面的设定图片大小可以生效
 (setq org-image-actual-width nil)
@@ -237,6 +262,16 @@
 ;; 设置预览Latex 时的图片大小（C-c C-x C-l）
 ;;将 1.5 改为你觉得合适的大小，例如 2.0 或 2.5
 (setq org-format-latex-options (plist-put org-format-latex-options :scale 1.5))
+
+;; 允许执行嵌入式代码
+(require 'ob-python)
+(require 'ob-shell)
+(require 'ob-emacs-lisp)
+(org-babel-do-load-languages
+   'org-load-languages
+   '((python . t)   ; 启用 Python 支持
+     (shell . t)    ; 启用 Shell 支持（可选，方便运行命令行）
+     (emacs-lisp))) 
 
 ;; 修改heading的文字大小
 (setq my-org-face-settings

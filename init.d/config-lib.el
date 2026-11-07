@@ -88,5 +88,41 @@
           (pop-to-buffer-same-window (format "*%s*" buffer-name))))
     (error "term is not present or not loaded on this version of Emacs")))
 
+(defun call-command-get-std (cmd)
+  "同步执行进程，立刻将 stdout 和 stderr 捕获到不同的变量中。"
+  (let ((stdout-buffer (generate-new-buffer " *tmp-stdout*"))
+        (stderr-temp-file (make-temp-file "/tmp/tmp-stderr-"))
+        (final-stdout nil)
+        (final-stderr nil)
+        (exit-code)
+        (cmd-args (format "-c '%s'" cmd)))
+
+    (setq exit-code (apply #'call-process 
+         "/bin/sh" 
+         nil 
+         (list stdout-buffer stderr-temp-file) 
+         nil 
+         cmd-args))
+    
+    ;; 立刻从两个隐藏 buffer 中提取文本到变量
+    (with-current-buffer stdout-buffer
+      (setq final-stdout (buffer-string)))
+
+    ;; 顺手清理干净 buffer
+    (kill-buffer stdout-buffer)
+
+    (when (file-exists-p stderr-temp-file)
+    (setq final-stderr
+          (with-temp-buffer
+            (insert-file-contents stderr-temp-file)
+            (buffer-string)))
+    ;; 处理完后立刻彻底将临时物理文件抹除，不留任何磁盘垃圾
+    (delete-file stderr-temp-file))    
+    
+    
+    ;; 返回一个包含两者的列表或关联列表
+    (list exit-code final-stdout final-stderr)))
+
+
 
 (provide 'config-lib)

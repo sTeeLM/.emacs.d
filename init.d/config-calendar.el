@@ -6,8 +6,8 @@
 (require 'icalendar)
 (require 'cl-lib)
 
-(defun cal-view-entries (&Optional arg)
-  (interactive "p")
+(defun cal-view-entries ()
+  (interactive)
   (let ((current-date (calendar-cursor-to-date t)))         
     (my-org-roam-view-journal-by-date current-date)))
 
@@ -216,8 +216,16 @@ The footer is rendered based on the SOURCES."
      spaces
      whole-text)))
 
+(defun calfw-cal-print-chinese-date ()
+  "打印农历"
+  (interactive)
+  (let* ((cursor-date (calfw-cursor-to-nearest-date)))
+    (message (calendar-chinese-date-string cursor-date))))
+
 (keymap-set calfw-calendar-mode-map "d"  #'calfw-cal-view-diary)
 (keymap-set calfw-calendar-mode-map "R"  #'calfw-cal-clear-cache-refresh)
+(keymap-set calfw-calendar-mode-map "c"  #'calfw-cal-print-chinese-date)
+
 
 (defun cal ()
   (interactive)
@@ -241,7 +249,18 @@ The footer is rendered based on the SOURCES."
 (add-to-list 'display-buffer-alist
              '("*cfw-calendar*"
                 (display-buffer-full-frame)))
-             
+
+;; 让启动之后的界面直接变成日历
+(defun my-setup-initial-buffer (frame)
+  (with-selected-frame frame
+    (when (display-graphic-p frame)
+      (setq  initial-buffer-choice (lambda ()
+                                     (cal)
+                                     (get-buffer "*cfw-calendar*"))))))
+
+(add-hook 'after-make-frame-functions #'my-setup-initial-buffer)
+
+(my-setup-initial-buffer (selected-frame))
 
   
 ;;Calendar模式支持各种方式来更改当前日期
@@ -291,5 +310,6 @@ The footer is rendered based on the SOURCES."
 ;; S 显示当天的日出日落时间(是大写的S)
 ;; p C 显示农历可以使用
 ;; g C 使用农历移动日期可以使用
+
 
 (provide 'config-calendar)
