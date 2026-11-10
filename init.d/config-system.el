@@ -271,4 +271,20 @@
 
 (global-set-key (kbd "<f12>") #'locked-buffer-mode)
 
+;; 屏幕保护：zone
+;; 加载 zone 模块
+(require 'zone)
+   
+;; 设置空闲时间为 300 秒（即 5 分钟）
+(setq zone-idle 300)
+
+;; 激活空闲超时自动启动 zone
+(zone-when-idle zone-idle)
+
+;; 定义特效
+;;(setq zone-programs '(zone-pgm-fall-down-erase  ; 文字下落消除
+;;                      zone-pgm-martini          ; 倒马丁尼酒杯动画
+;;                      zone-pgm-slurp            ; 像被黑洞吸走一样
+;;                      zone-pgm-drip))           ; 文字像水滴一样往下滴
+
 (provide 'config-system)

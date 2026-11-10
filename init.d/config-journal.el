@@ -209,7 +209,7 @@
       (let* ((script "tell application (path to frontmost application as text) to posix path of (choose file of type {\"public.image\"} with prompt \"请选择照片:\")")
              (cmd (format "osascript -e '%s'" script))
              ;; exit-code 为 0 表示成功，非 0（通常是 1）表示用户取消或出错
-             (exit-status (call-process-get-std cmd)))
+             (exit-status (call-command-get-std cmd)))
         (when (equal (car exit-status) 0)
           (setq chosen-path (string-trim-right (cadr exit-status))))))
      ;; 其他系统：通过 Minibuffer (Minibar) 交互式选择图片

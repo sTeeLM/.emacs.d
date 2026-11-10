@@ -299,7 +299,7 @@ alist-old的mbox条目在alist-new中没有，则丢弃"
                 (alist (mew-mbox-buffer-get-property buffer 'mbox-alist)))
             (dotimes (i (- mew-mbox-imap-checker-max-background-count process-cnt))
               (setq mbox (mew-mbox-imap-todo-next buffer))
-              (when mboxew
+              (when mbox
                 (setq process-slot (mew-mbox-start-upgrade-process-inter buffer mbox 'background))
                 (when process-slot
                   (push process-slot process-alist)

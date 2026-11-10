@@ -95,7 +95,7 @@
         (final-stdout nil)
         (final-stderr nil)
         (exit-code)
-        (cmd-args (format "-c '%s'" cmd)))
+        (cmd-args (list "-c" (format "%s" cmd))))
 
     (setq exit-code (apply #'call-process 
          "/bin/sh" 
