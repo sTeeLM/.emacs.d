@@ -67,13 +67,18 @@
         ;; 项目
         ("p" "project" plain "%?"
          :target (file+head "projects/%<%Y%m%d>_${title}/index.org"
-                            "#+title: ${title}\n#+filetags: :project:\n")
+                            "#+title: %<%Y-%m-%d>-${title}\n#+filetags: :project:\n")
          :unnarrowed t)
         ;; 新闻
         ("n" "news" plain "%?"
          :target (file+head "news/%<%Y/%m/%d/news-%Y-%m-%d>.org" 
                             "#+title: ${title}\n#+filetags: :news:\n#+startup: content\n\n* 笔记\n\n* 生词表\n\n* 新闻\n\n** WSJ\n\n** BBC\n\n** Bloomberg\n")
          :unnarrowed t)
+        ;; 读书笔记
+        ("r" "reading-note" plain "%?"
+         :target (file+head "reading_notes/%<%Y%m%d>_${title}/index.org"
+                            "#+title: %<%Y-%m-%d>-${title}\n#+filetags: :reading-notes:\n")
+         :unnarrowed t)        
         ))
 
 ;; 一系列帮助函数
@@ -157,7 +162,7 @@
     ;; 1. 遍历整个文档查找 _xx_ 格式的单词
     (save-excursion
       (goto-char (point-min))
-      (while (re-search-forward "\\_<_\\([^_\n]+\\)_\\_>" nil t)
+      (while (re-search-forward "\\(?:\\_<\\|[^a-zA-Z0-9_]\\)_\\([^_\n]+\\)_\\(?:\\_>\\|[^a-zA-Z0-9_]\\)" nil t)
         (let ((word (string-trim (match-string-no-properties 1))))
           ;; 2. 自动去重：如果哈希表中没有该单词，且单词不为空，则加入列表
           (when (and (not (string-empty-p word))
@@ -271,7 +276,26 @@
    'org-load-languages
    '((python . t)   ; 启用 Python 支持
      (shell . t)    ; 启用 Shell 支持（可选，方便运行命令行）
-     (emacs-lisp))) 
+     (emacs-lisp)))
+
+;; sudo port install texlive-xetex texlive-lang-chinese texlive-latex-extra
+(setq org-latex-compiler "xelatex")
+(setq org-latex-pdf-process
+      '("xelatex -interaction nonstopmode -output-directory %o %f"
+        "xelatex -interaction nonstopmode -output-directory %o %f"))
+
+;; 使用 ctexart 作为默认文章类，原生支持中文排版
+(add-to-list 'org-latex-classes
+             '("ctexart"
+               "\\documentclass[11pt,a4paper]{ctexart}"
+               ("\\section{%s}" . "\\section*{%s}")
+               ("\\subsection{%s}" . "\\subsection*{%s}")
+               ("\\subsubsection{%s}" . "\\subsubsection*{%s}")
+               ("\\paragraph{%s}" . "\\paragraph*{%s}")
+               ("\\subparagraph{%s}" . "\\subparagraph*{%s}")))
+
+;; 将 ctexart 设为全局默认导出的文档类
+(setq org-latex-default-class "ctexart")
 
 ;; 修改heading的文字大小
 (setq my-org-face-settings

@@ -232,7 +232,10 @@
                             (mode . calendar-mode)
                             (mode . calfw-calendar-mode)
                             (mode . calfw-details-mode)))
-               ("Journal"  (name . "^journal-[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}\\.org$"))
+               ("Journal"  (or
+                            (name . "^journal-[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}\\.org$")
+                            (name . "^news-[0-9]\\{4\\}-[0-9]\\{2\\}-[0-9]\\{2\\}\\.org$")
+                            ))
                ("Stars"    (starred-name))                  ; Group *starred*
                ("Unsaved"  (modified))                      ; All unsaved buffers
                ))))
