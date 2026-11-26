@@ -40,7 +40,8 @@
 ;;让mew执行之后打开mew-mbox提供的邮箱列表
 (defun mew-after-hook (x)
   (message "Opening Mew Mail Box...")
-  (mew-mbox-open-buffer))
+  (mew-mbox-open-buffer)
+  (kill-buffer "%inbox"))
 
 (advice-add 'mew :after #'mew-after-hook)
 

@@ -80,7 +80,7 @@ generate-entries (buffer no-zero-na): 生成条目"
   "proto前缀变为协议symbol，例如\"%\"->'imap"
   (cond
    ((string= "%" proto) 'imap)
-   ((string= "$" protp) 'pop)
+   ((string= "$" proto) 'pop)
    ((string= "-" proto) 'nntp)
    ((string= "+") 'local)
   ))

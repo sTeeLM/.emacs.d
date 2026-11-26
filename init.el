@@ -3,12 +3,20 @@
 ;;配置文件装载路径
 (add-to-list 'load-path "~/.emacs.d/init.d/")
 
+
+
 (require 'server)
+
+;; 使用TCP server
+(setq server-use-tcp t)       ; 启用 TCP 模式
+(setq server-host "127.0.0.1") ; 仅监听本地回环，保证安全
+(setq server-port 9999)        ; 固定端口（可选，不设则随机生成）
 
 (if (server-running-p)
     (progn
       (message "server already running QUIT!")
-      (save-buffers-kill-terminal)))
+      (save-buffers-kill-terminal))
+  (server-start))
 
 (setq default-directory "~/")
 

@@ -246,6 +246,15 @@
 ;; 使用外部命令curl下载，忽略ssl证书的合法性检查
 (setq org-download-backend "curl -skLS \"%s\" -o \"%s\" --connect-timeout 30")
 
+;; 本地存储解码后文件名
+(defun my-org-download-file-format (filename)
+  "下载中文URL, 本地存储解码后文件名"
+  (let ((decoded (decode-coding-string (url-unhex-string filename) 'utf-8)))
+    (org-download-file-format-default decoded)))
+
+(setq org-download-file-format-function #'my-org-download-file-format)
+
+
 ;; 设置preview, 在保存的时候刷新
 (setq org-preview-html-refresh 'save)
 
@@ -261,8 +270,21 @@
 ;; 全局禁用所有 Org 文件导出时的目录（TOC）
 (setq org-export-with-toc nil)
 
-;; 使用 dvisvgm 替代 dvipng，生成高清矢量公式
-(setq org-preview-latex-default-process 'dvisvgm)
+; 添加 xelatex + dvisvgm 预览流程
+(add-to-list 'org-preview-latex-process-alist
+             '(xelatex-dvisvgm
+               :programs ("xelatex" "dvisvgm")
+               :description "xdv > svg"
+               :message "you need to install the programs: xelatex and dvisvgm."
+               :image-input-type "xdv"
+               :image-output-type "svg"
+               :image-size-adjust (1.7 . 1.5)
+               :latex-compiler ("xelatex -no-pdf -interaction nonstopmode -output-directory %o %f")
+               :image-converter ("dvisvgm %f --no-fonts --exact-bbox --scale=%S --output=%O")))
+
+;; 将默认预览流程切换为刚刚定义的 xelatex-dvisvgm
+(setq org-preview-latex-default-process 'xelatex-dvisvgm)
+
 
 ;; 设置预览Latex 时的图片大小（C-c C-x C-l）
 ;;将 1.5 改为你觉得合适的大小，例如 2.0 或 2.5

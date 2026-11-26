@@ -1,9 +1,6 @@
 ;; -*- lexical-binding: t; -*-
 ;; 系统级别配置
 
-;; 使用TCP server
-;;(setq server-use-tcp t)
-
 ;; 使用Option发送meta
 (setq x-alt-keysym 'meta)
 
