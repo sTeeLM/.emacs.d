@@ -36,9 +36,9 @@
   (with-selected-frame frame
     (when (display-graphic-p frame) ; 确保只在图形界面（GUI）下设置，不影响终端（TUI）
       ;; 1. 设置英文字体及大小
-      (set-face-attribute 'default frame :font "Open Mono" :height 130)
+      (set-face-attribute 'default frame :font "OpenMono" :height 130)
       ;; 设置eww的字体
-      (set-face-attribute 'variable-pitch nil  :font "Open Mono"   ; 替换为你系统中安装的字体名和字号
+      (set-face-attribute 'variable-pitch nil  :font "OpenMono"   ; 替换为你系统中安装的字体名和字号
                           :weight 'normal)
       (setq face-font-rescale-alist '(("Maple Mono NF CN" . 1.0)))
 
@@ -54,7 +54,7 @@
 (my-setup-fonts (selected-frame))
 
 ;; 1. 手动：设置英文字体及大小
-;; (set-face-attribute 'default nil :font "OpenMono" :height 130)
+;;(set-face-attribute 'default nil :font "OpenMono" :height 130)
 
 ;; 2. 手动：设置中文字体
 ;; (dolist (charset '(han symbol cjk-misc))
