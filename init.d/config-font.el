@@ -1,8 +1,8 @@
 ;; -*- lexical-binding: t; -*-
 ;; 中文字体的设置
 
-;; aaaaaaaaaaaaaaaaaaaaaaaaaaaa
-;; 这行中文应该和上面的英文对齐
+;; aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+;; 这行中文应该和上面的英文对齐啊啊啊啊啊啊啊
 
 ;; 中文字体的自动对齐
 ;; (require 'cnfonts)
@@ -35,11 +35,11 @@
   (with-selected-frame frame
     (when (display-graphic-p frame) ; 确保只在图形界面（GUI）下设置，不影响终端（TUI）
       ;; 1. 设置英文字体及大小
-      (set-face-attribute 'default frame :font "Ubuntu Mono")
+      (set-face-attribute 'default frame :font "Open Mono")
       ;; 设置eww的字体
-      (set-face-attribute 'variable-pitch nil  :font "Ubuntu Mono"   ; 替换为你系统中安装的字体名和字号
+      (set-face-attribute 'variable-pitch nil  :font "Open Mono"   ; 替换为你系统中安装的字体名和字号
                           :weight 'normal)
-      (setq face-font-rescale-alist '(("Maple Mono NF CN" . 0.9)))
+      (setq face-font-rescale-alist '(("Maple Mono NF CN" . 1.10)))
 
       ;; 2. 设置中文字体
       (dolist (charset '(han symbol cjk-misc))
@@ -53,14 +53,14 @@
 (my-setup-fonts (selected-frame))
 
 ;; 设置默认字体大小
-(set-face-attribute 'default nil :height 160)
+(set-face-attribute 'default nil :height 120)
 
 ;; 1. 手动：设置英文字体及大小
-;;(set-face-attribute 'default nil :font "Ubuntu Mono 18")
+;; (set-face-attribute 'default nil :font "OpenMono")
 
 ;; 2. 手动：设置中文字体
-;;(dolist (charset '(han symbol cjk-misc))
-;;  (set-fontset-font t charset (font-spec :family "Maple Mono NF CN")))
+;; (dolist (charset '(han symbol cjk-misc))
+;;   (set-fontset-font t charset (font-spec :family "Maple Mono NF CN")))
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; 浏览器默认用等宽字体，在EWW下F切换字体

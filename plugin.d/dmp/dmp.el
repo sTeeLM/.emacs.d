@@ -750,7 +750,7 @@
                (directory-files-recursively
                 (expand-file-name directory)
                 (dmp-table-match-file-extensions '("mp3" "flac" "m4a" "ogg")))))
-          (dolist (f files)
+          (dolist-with-progress-reporter (f files) "添加文件..."
             (when (dmp-table-append-file-internal f)
               (setq ret-ids (append (list f) ret-ids))
               )))
