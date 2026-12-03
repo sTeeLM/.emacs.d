@@ -321,8 +321,8 @@
 
 ;; 修改heading的文字大小
 (setq my-org-face-settings
-      '((org-document-title :height 1.1 :weight bold)
-        (org-level-1        :height 1.1 :weight bold)
+      '((org-document-title :height 1.4 :weight bold)
+        (org-level-1        :height 1.2 :weight bold)
         (org-level-2        :height 1.0 :weight semibold)
         (org-level-3        :height 1.0 :weight normal)
         (org-level-4        :height 1.0 :weight normal)

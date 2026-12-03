@@ -1,8 +1,9 @@
+
 ;; -*- lexical-binding: t; -*-
 ;; 中文字体的设置
 
-;; aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-;; 这行中文应该和上面的英文对齐啊啊啊啊啊啊啊
+;; aaaaaaaaaaaaaaaaaaaaaaaaaaaa
+;; 这行中文应该和上面的英文对齐
 
 ;; 中文字体的自动对齐
 ;; (require 'cnfonts)
@@ -35,11 +36,11 @@
   (with-selected-frame frame
     (when (display-graphic-p frame) ; 确保只在图形界面（GUI）下设置，不影响终端（TUI）
       ;; 1. 设置英文字体及大小
-      (set-face-attribute 'default frame :font "Open Mono")
+      (set-face-attribute 'default frame :font "Open Mono" :height 130)
       ;; 设置eww的字体
       (set-face-attribute 'variable-pitch nil  :font "Open Mono"   ; 替换为你系统中安装的字体名和字号
                           :weight 'normal)
-      (setq face-font-rescale-alist '(("Maple Mono NF CN" . 1.10)))
+      (setq face-font-rescale-alist '(("Maple Mono NF CN" . 1.0)))
 
       ;; 2. 设置中文字体
       (dolist (charset '(han symbol cjk-misc))
@@ -52,11 +53,8 @@
 ;; 触发机制：确保启动时的第一个主 Frame 也能正确加载字体
 (my-setup-fonts (selected-frame))
 
-;; 设置默认字体大小
-(set-face-attribute 'default nil :height 120)
-
 ;; 1. 手动：设置英文字体及大小
-;; (set-face-attribute 'default nil :font "OpenMono")
+;; (set-face-attribute 'default nil :font "OpenMono" :height 130)
 
 ;; 2. 手动：设置中文字体
 ;; (dolist (charset '(han symbol cjk-misc))
