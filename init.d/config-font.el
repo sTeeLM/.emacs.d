@@ -1,4 +1,3 @@
-
 ;; -*- lexical-binding: t; -*-
 ;; 中文字体的设置
 
@@ -31,6 +30,18 @@
 
 
 ;;;;;;;;;;;;;;;;; 使用自定义的字体函数
+(defun my-setup-fonts-cjk (frame)
+  "设置CJK字体"
+  (set-fontset-font t 'han (font-spec :family "Maple Mono NF CN") frame)
+  (set-fontset-font t 'kana (font-spec :family "Maple Mono NF JP") frame)
+  (set-fontset-font t 'hangul (font-spec :family "Maple Mono NF KR") frame)
+  (set-fontset-font t 'symbol (font-spec :family "Maple Mono NF") frame)
+  (set-fontset-font t 'cjk-misc (font-spec :family "Maple Mono NF") frame)
+  (setq face-font-rescale-alist '(("Maple Mono NF CN" . 1.0)
+                                  ("Maple Mono NF JP" . 1.0)
+                                  ("Maple Mono NF KR" . 1.0)
+                                  ("Maple Mono NF" . 1.0))))
+
 (defun my-setup-fonts (frame)
 ;;   "在指定的 FRAME 激活时，设置中英文字体。"
   (with-selected-frame frame
@@ -40,11 +51,8 @@
       ;; 设置eww的字体
       (set-face-attribute 'variable-pitch nil  :font "OpenMono"   ; 替换为你系统中安装的字体名和字号
                           :weight 'normal)
-      (setq face-font-rescale-alist '(("Maple Mono NF CN" . 1.0)))
-
-      ;; 2. 设置中文字体
-      (dolist (charset '(han symbol cjk-misc))
-        (set-fontset-font t charset (font-spec :family "Maple Mono NF CN") frame)))))
+      ;; 2. 设置CJK字体
+      (my-setup-fonts-cjk frame))))
 
 
 ;; 核心：将函数挂载到 Frame 创建的钩子上
@@ -56,9 +64,8 @@
 ;; 1. 手动：设置英文字体及大小
 ;;(set-face-attribute 'default nil :font "OpenMono" :height 130)
 
-;; 2. 手动：设置中文字体
-;; (dolist (charset '(han symbol cjk-misc))
-;;   (set-fontset-font t charset (font-spec :family "Maple Mono NF CN")))
+;; 2. 手动：设置CJK字体
+;;(my-setup-fonts-cjk nil)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;; 浏览器默认用等宽字体，在EWW下F切换字体
