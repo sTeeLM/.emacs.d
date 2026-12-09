@@ -8,9 +8,9 @@
 (require 'server)
 
 ;; 使用TCP server
-(setq server-use-tcp t)       ; 启用 TCP 模式
-(setq server-host "127.0.0.1") ; 仅监听本地回环，保证安全
-(setq server-port 9999)        ; 固定端口（可选，不设则随机生成）
+;;(setq server-use-tcp t)       ; 启用 TCP 模式
+;;(setq server-host "127.0.0.1") ; 仅监听本地回环，保证安全
+;;(setq server-port 9999)        ; 固定端口（可选，不设则随机生成）
 
 (if (server-running-p)
     (progn

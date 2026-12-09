@@ -1,8 +1,5 @@
 ;; -*- lexical-binding: t; -*-
-;; 中文字体的设置
-
-;; aaaaaaaaaaaaaaaaaaaaaaaaaaaa
-;; 这行中文应该和上面的英文对齐
+;; CJK字体的设置
 
 ;; 中文字体的自动对齐
 ;; (require 'cnfonts)
@@ -30,6 +27,13 @@
 
 
 ;;;;;;;;;;;;;;;;; 使用自定义的字体函数
+;; aaaaaaaaaaaaaaaaaaaaaaaaaaaa
+;; 这行中文应该和上面的英文对齐
+;; aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+;; この日本語の行は、上の英語と揃えてください
+;; aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+;; 이 한국어 텍스트는 위의 영어 텍스트와 정렬되어야 합니다
+
 (defun my-setup-fonts-cjk (frame)
   "设置CJK字体"
   (set-fontset-font t 'han (font-spec :family "Maple Mono NF CN") frame)
